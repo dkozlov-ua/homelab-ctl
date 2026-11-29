@@ -26,7 +26,7 @@
         </DataTemplate>
 
         <!-- A device's value: CPU, memory, a volume (with their bars), a temperature, a fan, a network card's
-             download and upload (as large as each other). -->
+             download and upload (as large as each other, their units small so that both fit a narrow widget). -->
         <DataTemplate DataType="vm:MeterWidget">
             <StackPanel>
                 <Grid ColumnDefinitions="*,Auto">
@@ -34,9 +34,13 @@
                     <Ellipse Grid.Column="1" Classes="dot end" views:Toned.Tone="{Binding Device.StateTone}" ToolTip.Tip="{Binding Device.StateText}" />
                 </Grid>
                 <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
-                <TextBlock Classes="value" Text="{Binding Meter.Value}" views:Toned.Tone="{Binding Meter.Tone}" />
-                <TextBlock Classes="value" Margin="0" Text="{Binding Meter.SecondValue}" views:Toned.Tone="{Binding Meter.Tone}"
-                           IsVisible="{Binding Meter.SecondValue, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Classes="value" Classes.rate="{Binding Meter.IsRate}" views:Toned.Tone="{Binding Meter.Tone}">
+                    <Run Text="{Binding Meter.Value}" /><Run Text=" " /><Run Classes="unit" Text="{Binding Meter.Unit}" />
+                </TextBlock>
+                <TextBlock Classes="value rate second" views:Toned.Tone="{Binding Meter.Tone}"
+                           IsVisible="{Binding Meter.SecondValue, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <Run Text="{Binding Meter.SecondValue}" /><Run Text=" " /><Run Classes="unit" Text="{Binding Meter.SecondUnit}" />
+                </TextBlock>
                 <ProgressBar Classes="meter" Value="{Binding Meter.Percent}" views:Toned.Tone="{Binding Meter.Tone}" IsVisible="{Binding Meter.HasBar}" />
                 <TextBlock Classes="detail one" Text="{Binding Meter.Detail}" />
             </StackPanel>

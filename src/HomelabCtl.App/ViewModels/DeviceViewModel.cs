@@ -9,18 +9,26 @@ namespace HomelabCtl.App.ViewModels;
 /// One of a device's values, as its widget shows it: CPU, memory, a volume (with a bar), a temperature, a fan, a
 /// network card's traffic; or, while it isn't reported, why not.
 /// </summary>
-public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
+public sealed class MeterViewModel(string name, bool hasBar, bool isRate = false) : ObservableObject
 {
     public string Name { get; } = name;
     public bool HasBar { get; } = hasBar;
 
+    /// <summary>A network card's traffic: two values, its download and upload, each with its unit kept small so that both fit.</summary>
+    public bool IsRate { get; } = isRate;
+
     public bool IsReported { get; private set => Set(ref field, value); }
 
-    /// <summary>"34 %", "45 °C", "1460 RPM", "↓ 312 Mbit/s"; "—" while not reported.</summary>
+    /// <summary>"34 %", "45 °C", "1460 RPM", "↓ 312" (with <see cref="Unit"/>); "—" while not reported.</summary>
     public string Value { get; private set => Set(ref field, value); } = "—";
 
-    /// <summary>"↑ 4.1 Mbit/s": a network card's upload, shown as large as its download; "" for the other values.</summary>
+    /// <summary>"Mbit/s": a rate's unit, shown smaller than its number; "" for the other values.</summary>
+    public string Unit { get; private set => Set(ref field, value); } = "";
+
+    /// <summary>"↑ 4.1" (with <see cref="SecondUnit"/>): a network card's upload, as large as its download; "" for the other values.</summary>
     public string SecondValue { get; private set => Set(ref field, value); } = "";
+
+    public string SecondUnit { get; private set => Set(ref field, value); } = "";
 
     /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB"; while not reported, why: "Off", "Not reported".</summary>
     public string Detail { get; private set => Set(ref field, value); } = "";
@@ -28,11 +36,17 @@ public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
     public double Percent { get; private set => Set(ref field, value); }
     public Tone Tone { get; private set => Set(ref field, value); }
 
-    public void Report(string value, string detail = "", double percent = 0, Tone tone = Tone.Neutral, string secondValue = "") =>
-        (IsReported, Value, SecondValue, Detail, Percent, Tone) = (true, value, secondValue, detail, percent, tone);
+    public void Report(string value, string detail = "", double percent = 0, Tone tone = Tone.Neutral) =>
+        Show(true, value, "", "", "", detail, percent, tone);
 
-    public void NotReported(string why) =>
-        (IsReported, Value, SecondValue, Detail, Percent, Tone) = (false, "—", "", why, 0, Tone.Neutral);
+    /// <summary>A network card's traffic: what it downloads and uploads, as numbers and units.</summary>
+    public void ReportRates((string Number, string Unit) down, (string Number, string Unit) up) =>
+        Show(true, $"↓ {down.Number}", down.Unit, $"↑ {up.Number}", up.Unit, "", 0, Tone.Neutral);
+
+    public void NotReported(string why) => Show(false, "—", "", "", "", why, 0, Tone.Neutral);
+
+    private void Show(bool reported, string value, string unit, string secondValue, string secondUnit, string detail, double percent, Tone tone) =>
+        (IsReported, Value, Unit, SecondValue, SecondUnit, Detail, Percent, Tone) = (reported, value, unit, secondValue, secondUnit, detail, percent, tone);
 
     /// <summary>Full is a problem (a volume at 95 %, memory at 97 %), nearly full a warning.</summary>
     public static Tone ToneOf(double percent, double warning = 80, double bad = 90) =>
@@ -105,13 +119,13 @@ public sealed class DeviceViewModel : ObservableObject
     public MeterViewModel Fan(string name) => Meter(_fans, name, hasBar: false);
 
     /// <summary>A network card by its name (e.g. "Ethernet", "eth0"): what it receives and sends.</summary>
-    public MeterViewModel Network(string name) => Meter(_networks, name, hasBar: false);
+    public MeterViewModel Network(string name) => Meter(_networks, name, hasBar: false, isRate: true);
 
-    private MeterViewModel Meter(Dictionary<string, MeterViewModel> meters, string name, bool hasBar)
+    private MeterViewModel Meter(Dictionary<string, MeterViewModel> meters, string name, bool hasBar, bool isRate = false)
     {
         if (!meters.TryGetValue(name, out var meter))
         {
-            meters[name] = meter = new MeterViewModel(name, hasBar);
+            meters[name] = meter = new MeterViewModel(name, hasBar, isRate);
             Read(meter);
         }
         return meter;
@@ -202,7 +216,7 @@ public sealed class DeviceViewModel : ObservableObject
         else if (Its(_fans, meter) && vitals.Fans.FirstOrDefault(f => f.Name == meter.Name) is { } fan)
             meter.Report($"{fan.Rpm} RPM");
         else if (Its(_networks, meter) && vitals.Networks.FirstOrDefault(n => n.Name == meter.Name) is { } network)
-            meter.Report($"↓ {Words.BitRate(network.ReceivedBytesPerSecond)}", secondValue: $"↑ {Words.BitRate(network.SentBytesPerSecond)}");
+            meter.ReportRates(Words.BitRateParts(network.ReceivedBytesPerSecond), Words.BitRateParts(network.SentBytesPerSecond));
         else
             meter.NotReported("Not reported");
     }

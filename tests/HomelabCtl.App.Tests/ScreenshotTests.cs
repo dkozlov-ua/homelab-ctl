@@ -93,7 +93,9 @@ public sealed class ScreenshotTests
         Assert.True(File.Exists(Capture(window, "dashboard")));
         window.Height = 1500; // all of it, unscrolled
         Assert.True(File.Exists(Capture(window, "dashboard-full")));
-        window.Height = 860;
+        window.Width = 1070; // the narrowest cells: six columns just fit
+        Assert.True(File.Exists(Capture(window, "dashboard-narrow")));
+        (window.Width, window.Height) = (1180, 860);
 
         scene.ViewModel.Dashboard.IsEditing = true;
         scene.ViewModel.Dashboard.Select(scene.ViewModel.Dashboard.Sections[0].Widgets[1]);

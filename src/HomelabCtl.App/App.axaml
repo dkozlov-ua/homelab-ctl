@@ -140,6 +140,21 @@
             <Setter Property="FontSize" Value="24" />
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
+        <!-- A rate (a network card's download and upload, one under the other): a little smaller, so that two fit a
+             widget's height, on one line each, the unit small after the number. -->
+        <Style Selector="Border.tile TextBlock.value.rate">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Border.tile TextBlock.value.rate.second">
+            <Setter Property="Margin" Value="0" />
+        </Style>
+        <Style Selector="Run.unit">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
         <!-- One line, cut short: a widget's cells don't grow. -->
         <Style Selector="TextBlock.one">
             <Setter Property="TextWrapping" Value="NoWrap" />

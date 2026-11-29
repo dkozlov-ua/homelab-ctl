@@ -47,6 +47,13 @@ public static class Words
     /// <summary>A network rate given in bytes per second, said in bits as links are: e.g. "0 bit/s", "850 kbit/s", "12.4 Mbit/s", "1 Gbit/s".</summary>
     public static string BitRate(double bytesPerSecond)
     {
+        var (number, unit) = BitRateParts(bytesPerSecond);
+        return $"{number} {unit}";
+    }
+
+    /// <summary>A network rate as <see cref="BitRate"/> says it, its number and unit apart: ("12.4", "Mbit/s").</summary>
+    public static (string Number, string Unit) BitRateParts(double bytesPerSecond)
+    {
         string[] units = ["bit/s", "kbit/s", "Mbit/s", "Gbit/s", "Tbit/s"];
         var value = Math.Max(0, bytesPerSecond * 8);
         var unit = 0;
@@ -55,8 +62,6 @@ public static class Words
             value /= 1000;
             unit++;
         }
-        return unit == 0 || value >= 99.95
-            ? $"{value.ToString("0", System.Globalization.CultureInfo.CurrentCulture)} {units[unit]}"
-            : $"{value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} {units[unit]}";
+        return (value.ToString(unit == 0 || value >= 99.95 ? "0" : "0.#", System.Globalization.CultureInfo.CurrentCulture), units[unit]);
     }
 }

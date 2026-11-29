@@ -253,6 +253,7 @@ public sealed class AgentProtocolTests : IDisposable
         Assert.Equal("312 Mbit/s", Words.BitRate(39_000_000));
         Assert.Equal("1 Gbit/s", Words.BitRate(125_000_000));
         Assert.Equal("8000 Tbit/s", Words.BitRate(1e15));
+        Assert.Equal(("12.4", "Mbit/s"), Words.BitRateParts(1_550_000));
     }
 
     [Fact]
