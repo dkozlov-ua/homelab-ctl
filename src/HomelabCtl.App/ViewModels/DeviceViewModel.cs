@@ -42,10 +42,13 @@ public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
 public sealed class DeviceViewModel : ObservableObject
 {
     /// <param name="power">Asks to confirm, then turns it off (the main view model's: it has the confirmation).</param>
-    public DeviceViewModel(DeviceSettings device, Func<DeviceViewModel, PowerAction, Task> power, Func<DeviceViewModel, Task> wake)
+    /// <param name="updateAgent">Asks to confirm, then has its agent update itself.</param>
+    public DeviceViewModel(DeviceSettings device, Func<DeviceViewModel, PowerAction, Task> power, Func<DeviceViewModel, Task> wake,
+        Func<DeviceViewModel, Task> updateAgent)
     {
         Id = device.Id;
         WakeCommand = Command.Async(() => wake(this), () => CanWake);
+        UpdateAgentCommand = Command.Async(() => updateAgent(this), () => IsOn);
         Power = power;
         Update(device);
         Update(new DeviceSnapshot(DeviceState.Checking));
@@ -64,6 +67,9 @@ public sealed class DeviceViewModel : ObservableObject
     public string Os { get; private set => Set(ref field, value); } = "";
     public string MacText { get; private set => Set(ref field, value); } = "";
     public string AddressText { get; private set => Set(ref field, value); } = "";
+
+    /// <summary>"Agent 0.2.0", as it last announced itself.</summary>
+    public string AgentText { get; private set => Set(ref field, value); } = "";
 
     public DeviceState State { get; private set => Set(ref field, value); }
     public string StateText { get; private set => Set(ref field, value); } = "";
@@ -116,6 +122,9 @@ public sealed class DeviceViewModel : ObservableObject
 
     public Command WakeCommand { get; }
 
+    /// <summary>Has its agent update itself to the latest release: while it is on.</summary>
+    public Command UpdateAgentCommand { get; }
+
     /// <summary>Off (not on its way down, not waking already), and its MAC known: a wake-up packet can go.</summary>
     public bool CanWake => State == DeviceState.Offline && Settings.Mac is not null;
 
@@ -132,6 +141,7 @@ public sealed class DeviceViewModel : ObservableObject
         Os = device.Os ?? "";
         MacText = device.Mac ?? "MAC address not known yet";
         AddressText = device.Address ?? "Not heard yet";
+        AgentText = device.AgentVersion is { } version ? $"Agent {version}" : "Agent version not known yet";
         RefreshCommands();
     }
 
@@ -140,7 +150,7 @@ public sealed class DeviceViewModel : ObservableObject
         State = snapshot.State;
         IsOn = snapshot.State is DeviceState.Online;
         IsBusy = snapshot.State is DeviceState.Waking or DeviceState.ShuttingDown or DeviceState.Sleeping or DeviceState.Restarting
-            or DeviceState.Checking;
+            or DeviceState.UpdatingAgent or DeviceState.Checking;
         (StateText, StateTone) = snapshot.State switch
         {
             DeviceState.Online => ("Online", Tone.Good),
@@ -151,6 +161,7 @@ public sealed class DeviceViewModel : ObservableObject
             DeviceState.ShuttingDown => ("Shutting down…", Tone.Warning),
             DeviceState.Sleeping => ("Going to sleep…", Tone.Warning),
             DeviceState.Restarting => ("Restarting…", Tone.Warning),
+            DeviceState.UpdatingAgent => ("Updating the agent…", Tone.Warning),
             _ => ("Checking…", Tone.Neutral),
         };
         Error = snapshot.Error;
@@ -198,6 +209,7 @@ public sealed class DeviceViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanWake));
         WakeCommand.Refresh();
+        UpdateAgentCommand.Refresh();
         foreach (var button in _buttons.Values) button.Command.Refresh();
     }
 }

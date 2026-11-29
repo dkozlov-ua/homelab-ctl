@@ -141,7 +141,7 @@ public sealed class AgentProtocolTests : IDisposable
         {
             using var tcp = await listener.AcceptTcpClientAsync();
             using var channel = await SecureChannel.AcceptAsync(tcp.GetStream(), HomelabCode.Key(Sample.Code), CancellationToken.None);
-            for (var i = 0; i < 3; i++)
+            for (var i = 0; i < 4; i++)
             {
                 await channel.ReceiveAsync(CancellationToken.None);
                 await channel.SendAsync("{}"u8.ToArray(), CancellationToken.None);
@@ -155,6 +155,7 @@ public sealed class AgentProtocolTests : IDisposable
         Assert.Equal("Unexpected answer", (await Assert.ThrowsAsync<LinkException>(() => client.HelloAsync(ct))).Message);
         Assert.Equal("Unexpected answer", (await Assert.ThrowsAsync<LinkException>(() => client.StatusAsync(ct))).Message);
         Assert.Equal("Unexpected answer", (await Assert.ThrowsAsync<LinkException>(() => client.PowerAsync(PowerAction.Shutdown, false, ct))).Message);
+        Assert.Equal("Unexpected answer", (await Assert.ThrowsAsync<LinkException>(() => client.UpdateAgentAsync(ct))).Message);
         Assert.Equal("Unexpected data on the link", (await Assert.ThrowsAsync<LinkException>(() => client.HelloAsync(ct))).Message);
         await serve;
     }

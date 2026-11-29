@@ -116,6 +116,8 @@ public sealed class ScreenshotTests
         window.Width = 400;
         window.Height = 860;
         Assert.True(File.Exists(Capture(window, "phone")));
+        scene.ViewModel.SelectedTab = 1;
+        Assert.True(File.Exists(Capture(window, "phone-devices")));
         window.Close();
     }
 }

@@ -25,11 +25,16 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
     group's heading: into that group), and by its corner to resize it (mouse, pen or finger). A picked widget's title
     and second line can be given text of their own, or hidden (the status dot stays). A group is renamed,
     moved and removed (with its widgets) from its heading. Every change is saved at once.
+- **Updates**: Settings → **Updates** → *Check for updates* looks for a newer release on GitHub, and *Update to X.Y.Z*
+  downloads it, checks it against the SHA-256 GitHub lists for it, and installs it: on Windows its setup closes the
+  app, updates it and opens it again; on Android, Android asks to confirm (the first time, to allow Homelab Control
+  to install apps). On the Devices tab, **Update agent** has a device's agent do the same for itself (see
+  [Updating the agents](#updating-the-agents)). Nothing is checked unless you ask.
 - **Devices**: the agents heard on the network show up on their own (**Add** registers one, with a group of its
   widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures, fans and network cards join
   them once it has been read, and its network cards also once its agent is updated to one that reports them); rename
-  or forget a registered device. A device keeps its MAC address and last address while it is off, for Wake-on-LAN.
-  Agents that have another homelab code are named, so that their code can be fixed.
+  or forget a registered device. A device keeps its MAC address and last address while it is off, for Wake-on-LAN,
+  and shows its agent's version. Agents that have another homelab code are named, so that their code can be fixed.
 - **UPS Tools**: with the sharing code of your UPS Tools PCs, the app reads their UPSes as they share them with each
   other, as a member of their mesh that **only listens**: it never connects to a UPS over Bluetooth, never announces
   itself, and can't change which PC is connected to a UPS (see [UPS Tools](#ups-tools)).
@@ -58,7 +63,7 @@ with a QNAP TS-433 (QTS 5.2.11) and Windows 11 Pro 25H2.
  Windows app, Android app          the agents                         UPS Tools PCs
  ┌──────────────────────┐   UDP multicast 239.255.47.71:47871   ┌───────────────────┐
  │ Homelab Control      │◄──── announcements (who, where, MAC) ──│ HomelabCtl.Agent  │  PC: Windows service
- │  dashboard, devices  │───── TCP 47872: status, power ────────►│  vitals, power    │  NAS: autorun.sh, root
+ │  dashboard, devices  │───── TCP 47872: status, power, update ►│  vitals, power    │  NAS: autorun.sh, root
  │                      │───── UDP broadcast :9: wake-up ───────►│                   │
  │                      │                                        └───────────────────┘
  │  UPS mesh member     │◄─── UDP multicast 239.255.47.70:47870 ─── UPS Tools announcements
@@ -68,7 +73,8 @@ with a QNAP TS-433 (QTS 5.2.11) and Windows 11 Pro 25H2.
 
 - An **agent** runs on each device the apps control. It announces itself every 5 s, sealed with the homelab code,
   with its ID, name, OS, what it can do, and its network cards' MAC and IPv4 addresses; an app that just started asks
-  the agents to announce themselves at once. It answers the apps' requests (its vitals, a power action) over TCP.
+  the agents to announce themselves at once. It answers the apps' requests (its vitals, a power action, an update)
+  over TCP.
 - An **app** listens to the announcements, reads each registered device every few seconds, and sends the wake-up
   packet (to 255.255.255.255 and the device's own network's broadcast, three times) to a device that is off.
 - There is no server: each app reads the devices itself, and keeps its own devices and dashboard (copy them to
@@ -88,6 +94,10 @@ with a QNAP TS-433 (QTS 5.2.11) and Windows 11 Pro 25H2.
   (`agent.json`, with the code) is readable by administrators only (Windows: an ACL on `%ProgramData%\HomelabCtl`;
   NAS: `rw-------` for root).
 - Anyone with the code, on your network, can turn your devices off: keep it to yourself. *Copy settings* includes it.
+- **Updates** come only from this repository's GitHub releases, over HTTPS, and are checked against the SHA-256 GitHub
+  lists for each file (`publish.ps1` checks those against the files it built). An app asking an agent to update sends
+  nothing but the request: the agent finds the release itself, takes only a newer version than its own, and downloads
+  it into the folder of its configuration (administrators or root only), so that nobody else can swap what it runs.
 
 ## UPS Tools
 
@@ -147,6 +157,17 @@ during startup*), and starts the agent. Running it again updates the agent and k
 - `sudo sh /share/CE_CACHEDEV1_DATA/.homelab-ctl/uninstall.sh` removes it and its line in `autorun.sh`.
 - For Wake-on-LAN: Control Panel → Hardware → General → *Enable Wake on LAN (WOL)*.
 
+### Updating the agents
+
+From version 0.2 on, an agent updates itself when an app asks (Devices → **Update agent**): it gets the latest
+release's file for its device from GitHub, checks it, answers the app, and installs it. On Windows it runs the setup
+silently (`/VERYSILENT`; the code stays), which stops the service, replaces it and starts it again; on the NAS it
+unpacks the bundle and runs its `install.sh`, which keeps the configuration. The app shows *Updating the agent…*
+until the agent answers as the new version. The setup's log is `setup.log` (NAS: `install.log`) in `update` next to
+`agent.json`. `HomelabCtl.Agent --update` (NAS: `sudo .../hlc-agent.sh cli --update`) does the same from the device.
+
+An agent of 0.1 doesn't know this request: update it by hand once, as above.
+
 ## Usage
 
 - Settings, in `%APPDATA%\HomelabCtl\settings.json` on Windows and the app's own storage on Android: the codes, the
@@ -160,6 +181,7 @@ during startup*), and starts the agent. Running it again updates the agent and k
   | `--set-code CODE`, `--set-code-file FILE` | sets the homelab code (restart the agent or its service after) |
   | `--set-name NAME` | what the apps call the device at first (`""`: its host name) |
   | `--show` | the configuration (not the code) and what the agent reports |
+  | `--update` | updates the agent to the latest release, as an app's *Update agent* does |
   | `--install`, `--uninstall` | Windows: the service and its firewall rules (the setup runs them) |
   | `--config PATH` | another `agent.json` than `%ProgramData%\HomelabCtl\agent.json` (Windows) or the one next to the agent |
 
@@ -182,8 +204,8 @@ the palette is UPS Tools'.
 
 | Path | Contents |
 |---|---|
-| `src/HomelabCtl.Core` | What the agent and the apps share: the homelab code, the encrypted link (`SecureChannel`), discovery (`DiscoveryMessage`, `AgentAnnouncer`, `AgentDirectory`), Wake-on-LAN, the agent protocol (`AgentServer`, `AgentClient`), and the apps' controller without its UI (`Homelab`, `DeviceMonitor`, `SettingsStore`) |
-| `src/HomelabCtl.Agent` | The agent: its command line, configuration and log, the Windows service, vitals and power actions for Windows (`Windows/`) and Linux/QNAP (`Linux/`) |
+| `src/HomelabCtl.Core` | What the agent and the apps share: the homelab code, the encrypted link (`SecureChannel`), discovery (`DiscoveryMessage`, `AgentAnnouncer`, `AgentDirectory`), Wake-on-LAN, the agent protocol (`AgentServer`, `AgentClient`), updates from GitHub's releases (`Releases`), and the apps' controller without its UI (`Homelab`, `DeviceMonitor`, `SettingsStore`) |
+| `src/HomelabCtl.Agent` | The agent: its command line, configuration and log, the Windows service, vitals and power actions for Windows (`Windows/`) and Linux/QNAP (`Linux/`), and updating itself (`AgentUpdater`) |
 | `src/HomelabCtl.App` | The apps' UI: view models, views (Avalonia), and the UPS Tools mesh member (`UpsMesh`) |
 | `src/HomelabCtl.Desktop` | The Windows app (`HomelabCtl.exe`) |
 | `src/HomelabCtl.Android` | The Android app |

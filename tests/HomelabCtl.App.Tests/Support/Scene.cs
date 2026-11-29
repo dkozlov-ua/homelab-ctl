@@ -111,7 +111,7 @@ public sealed class Scene : IAsyncDisposable
     {
         Platform = new FakePlatform(_folder.Path);
         Homelab = new Homelab(new SettingsStore(Platform.SettingsFolder), Platform.AgentTransport, Platform.WakeSender,
-            timings: new DeviceMonitor.Timings(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10)));
+            timings: new DeviceMonitor.Timings(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(3)));
         Ups = new UpsService(Platform, Log.Add);
         // At once, but one at a time, as the UI thread would run them: the monitors report from their own threads.
         ViewModel = new MainViewModel(Homelab, Ups, Clipboard, new UpdateViewModel(new Releases(GitHub), Platform, new Version(0, 2, 0)), post ?? (action =>

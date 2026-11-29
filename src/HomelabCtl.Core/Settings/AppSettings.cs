@@ -12,6 +12,7 @@ namespace HomelabCtl.Settings;
 /// <param name="Address">Where the agent was last heard: where to look when it isn't heard now, and where the wake-up packet's broadcast goes.</param>
 /// <param name="Actions">What the device can do, as its agent last said.</param>
 /// <param name="Sensors">Its volumes, temperatures, fans and network cards, as it last reported them; null until it has been read.</param>
+/// <param name="AgentVersion">Its agent's version, as it last announced itself, e.g. "0.2.0"; null until heard (settings of before 0.2).</param>
 public sealed record DeviceSettings(
     string Id,
     string Name,
@@ -22,7 +23,8 @@ public sealed record DeviceSettings(
     int Port = AgentServer.DefaultPort,
     string? Os = null,
     IReadOnlyList<PowerAction>? Actions = null,
-    SensorNames? Sensors = null)
+    SensorNames? Sensors = null,
+    string? AgentVersion = null)
 {
     public IReadOnlyList<PowerAction> PowerActions => Actions ?? [];
 }

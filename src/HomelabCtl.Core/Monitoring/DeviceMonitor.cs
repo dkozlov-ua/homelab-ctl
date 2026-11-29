@@ -2,6 +2,7 @@ using System.Net;
 using HomelabCtl.Net;
 using HomelabCtl.Protocol;
 using HomelabCtl.Settings;
+using HomelabCtl.Updates;
 
 namespace HomelabCtl.Monitoring;
 
@@ -33,6 +34,9 @@ public enum DeviceState
 
     /// <summary>It agreed to restart: until its agent has stopped answering and answers again.</summary>
     Restarting,
+
+    /// <summary>Its agent is updating itself: until it answers as the new version. The device stays on.</summary>
+    UpdatingAgent,
 }
 
 /// <summary>A device as the app sees it now.</summary>
@@ -41,7 +45,7 @@ public enum DeviceState
 /// <param name="LastSeen">When its agent last answered.</param>
 public sealed record DeviceSnapshot(DeviceState State, Vitals? Vitals = null, string? Error = null, DateTimeOffset? LastSeen = null)
 {
-    public bool IsOn => State is DeviceState.Online or DeviceState.ShuttingDown or DeviceState.Sleeping;
+    public bool IsOn => State is DeviceState.Online or DeviceState.ShuttingDown or DeviceState.Sleeping or DeviceState.UpdatingAgent;
 }
 
 /// <summary>
@@ -50,10 +54,14 @@ public sealed record DeviceSnapshot(DeviceState State, Vitals? Vitals = null, st
 /// </summary>
 public sealed class DeviceMonitor : IAsyncDisposable
 {
-    public sealed record Timings(TimeSpan Wake, TimeSpan Down, TimeSpan Restart)
+    public sealed record Timings(TimeSpan Wake, TimeSpan Down, TimeSpan Restart, TimeSpan Update)
     {
-        /// <summary>A PC can take a while to POST and log in; a NAS longer still to check its disks.</summary>
-        public static readonly Timings Default = new(Wake: TimeSpan.FromMinutes(5), Down: TimeSpan.FromMinutes(3), Restart: TimeSpan.FromMinutes(10));
+        /// <summary>
+        /// A PC can take a while to POST and log in; a NAS longer still to check its disks. An agent's update is
+        /// downloaded before it is agreed to: installing it takes seconds.
+        /// </summary>
+        public static readonly Timings Default = new(Wake: TimeSpan.FromMinutes(5), Down: TimeSpan.FromMinutes(3), Restart: TimeSpan.FromMinutes(10),
+            Update: TimeSpan.FromMinutes(3));
     }
 
     /// <summary>Failed reads in a row before a device that was on counts as off: one slow answer isn't an outage.</summary>
@@ -73,6 +81,7 @@ public sealed class DeviceMonitor : IAsyncDisposable
     private Task? _loop;
     private int _failures;
     private (DeviceState State, DateTimeOffset Deadline, bool SeenOffline)? _transition;
+    private volatile Version? _updateTo;
 
     /// <param name="locate">Where the agent is now: where it was heard, or last known.</param>
     /// <param name="from">This device's name, for the agent's log; the machine name unless the platform knows better (Android).</param>
@@ -134,8 +143,12 @@ public sealed class DeviceMonitor : IAsyncDisposable
     {
         try
         {
+            // While its agent updates, what version answers tells when it is done.
+            var updated = false;
+            if (_updateTo is { } target && Snapshot.State == DeviceState.UpdatingAgent)
+                updated = Releases.Parse((await WithClientAsync((client, ct) => client.HelloAsync(ct), _stop.Token)).Version) >= target;
             var vitals = await WithClientAsync((client, ct) => client.StatusAsync(ct), _stop.Token);
-            Succeeded(vitals);
+            Succeeded(vitals, updated);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
@@ -190,6 +203,20 @@ public sealed class DeviceMonitor : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Asks its agent to update itself to the latest release: once the agent has it (downloaded and checked), it
+    /// installs it and restarts, and the device is <see cref="DeviceState.UpdatingAgent"/> until it answers as the new
+    /// version. Returns that version.
+    /// </summary>
+    /// <exception cref="LinkException">The agent can't be reached, or refused (<see cref="AgentRefusedException"/>: up to date, can't get it, too old).</exception>
+    public async Task<string> UpdateAgentAsync(CancellationToken cancellationToken)
+    {
+        var version = await WithClientAsync((client, ct) => client.UpdateAgentAsync(ct), cancellationToken);
+        _updateTo = Releases.Parse(version);
+        Begin(DeviceState.UpdatingAgent, _timings.Update);
+        return version;
+    }
+
     /// <summary>Runs a request on the link, connecting first if there is none; a failed request drops the link.</summary>
     private async Task<T> WithClientAsync<T>(Func<AgentClient, CancellationToken, Task<T>> request, CancellationToken cancellationToken)
     {
@@ -230,7 +257,8 @@ public sealed class DeviceMonitor : IAsyncDisposable
         Poke();
     }
 
-    private void Succeeded(Vitals vitals)
+    /// <param name="updated">Its agent answered as the version it updates to.</param>
+    private void Succeeded(Vitals vitals, bool updated)
     {
         var now = _time.GetUtcNow();
         Update(snapshot =>
@@ -238,6 +266,14 @@ public sealed class DeviceMonitor : IAsyncDisposable
             _failures = 0;
             switch (_transition)
             {
+                case { State: DeviceState.UpdatingAgent } when updated:
+                    _transition = null;
+                    return (DeviceState.Online, null);
+                case { State: DeviceState.UpdatingAgent } t when now > t.Deadline:
+                    _transition = null;
+                    return (DeviceState.Online, $"Its agent didn't update within {Words.Duration(_timings.Update)}: its log (agent.log) says why");
+                case { State: DeviceState.UpdatingAgent } t:
+                    return (t.State, null);
                 case { State: DeviceState.ShuttingDown or DeviceState.Sleeping } t when now > t.Deadline:
                     _transition = null;
                     return (DeviceState.Online, $"Still on {Words.Duration(_timings.Down)} after it agreed to {(t.State == DeviceState.Sleeping ? "sleep" : "shut down")}");
@@ -278,6 +314,12 @@ public sealed class DeviceMonitor : IAsyncDisposable
                 case { State: DeviceState.ShuttingDown or DeviceState.Sleeping }:
                     _transition = null;
                     return (DeviceState.Offline, null);
+                case { State: DeviceState.UpdatingAgent } t when now > t.Deadline:
+                    _transition = null;
+                    return (agentStopped ? DeviceState.NoAgent : DeviceState.Offline,
+                        $"Its agent didn't come back within {Words.Duration(_timings.Update)} of updating: its log (agent.log) says why");
+                case { State: DeviceState.UpdatingAgent }:
+                    return (DeviceState.UpdatingAgent, null);
             }
             if (agentStopped) return (DeviceState.NoAgent, null);
             var wasOn = snapshot.State is DeviceState.Online;

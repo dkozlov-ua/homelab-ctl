@@ -46,13 +46,15 @@ There are three kinds of process: **agents** (one per device), **apps** (Windows
   in an `AgentDirectory`.
 - **Agent protocol**: TCP 47872. Each connection is a `SecureChannel` (HKDF from the code and both sides' nonces,
   AES-GCM, with the frame number as the nonce). It carries JSON `AgentRequest`/`AgentResponse` messages with the ops
-  `hello`, `status` and `power` (`AgentJson`, served by `AgentServer` and called by `AgentClient`). The JSON uses
+  `hello`, `status`, `power` and `update` (`AgentJson`, served by `AgentServer` and called by `AgentClient`). The JSON uses
   source-generated `JsonSerializerContext`s (`AgentJsonContext`, `SettingsJsonContext`, `AgentConfigJson`) because
   the NAS agent and Android are trimmed builds. Add new wire or settings types to those contexts, not reflection
   serialization. A wire change means the agents must be updated too, and the release notes must say so.
 - **Agent** (`src/HomelabCtl.Agent`): `AgentCli` handles the command line and `AgentRuntime` runs the server and
   announcer. `DeviceHost` implements `IAgentHost` by picking the platform's vitals and power code (`Windows/`, or
-  `Linux/` plus `QnapSysInfo`). Shell-outs go through `ICommandRunner`, which is how the tests fake them. On the NAS
+  `Linux/` plus `QnapSysInfo`). Shell-outs go through `ICommandRunner`, which is how the tests fake them.
+  `AgentUpdater` updates the agent from GitHub's releases when an app asks: the Windows setup, or the NAS bundle's
+  `install.sh`. On the NAS
   it is a self-contained `linux-musl-arm64` build carrying its own musl and OpenSSL, because QTS's glibc 2.23 is too
   old (`package-agent.ps1`, `tools/set-interpreter.cs`, `agent/qnap/`).
 - **Controller** (`HomelabCtl.Core/Monitoring/Homelab.cs`): the app with no UI. It owns the `SettingsStore`, the
@@ -73,6 +75,11 @@ There are three kinds of process: **agents** (one per device), **apps** (Windows
 - **UPS Tools mesh** (`Services/UpsMesh.cs`, `UpsService.cs`): uses `UpsTools.Core` from the `external/ups-tools`
   submodule as a member that only listens. It must never announce itself, connect to a UPS over Bluetooth, or take
   a UPS away from a PC.
+- **Updates** (`HomelabCtl.Core/Updates/Releases.cs`): the latest GitHub release of this repository, and one of its
+  files checked against GitHub's SHA-256. The apps use it from Settings → Updates (`UpdateViewModel`; each head's
+  `IPlatform` installs: Windows runs the setup with `/RESTARTAPP=yes`, Android hands the APK to its installer). The
+  agents use it too (`AgentUpdater`). The tests use `FakeGitHub`; they never reach GitHub. The release file names in
+  `Releases` must match what `publish.ps1` uploads.
 - **Tests**: `tests/HomelabCtl.Tests` covers Core and the agent. `tests/HomelabCtl.App.Tests` covers the App on
   Avalonia's headless platform with Skia: view models run against real agents on loopback, and views are tested
   including drag and drop. The App tests reuse `tests/HomelabCtl.Tests/Support/Fakes.cs` as a linked file

@@ -156,3 +156,69 @@ public sealed class UpdateViewTests
         new SettingsView().FindControl<Button>("WhatsNewButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 }
+
+/// <summary>Devices → Update agent, over a real agent on loopback that plays the update.</summary>
+public sealed class AgentUpdateViewModelTests : IAsyncLifetime
+{
+    private readonly Scene _scene = new();
+    private FakeHost _nas = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _scene.StartAsync();
+        _nas = _scene.Agent("nas", "STORAGE", HomelabCtl.Protocol.DeviceKind.Nas);
+    }
+
+    public ValueTask DisposeAsync() => _scene.DisposeAsync();
+
+    private MainViewModel Main => _scene.ViewModel;
+
+    [Fact]
+    public async Task Updating_an_agent_asks_first_and_shows_until_it_answers_as_the_new_version()
+    {
+        var device = await _scene.RegisterAsync(_nas);
+        Assert.Equal("Agent 0.1.0", device.AgentText);
+        Assert.True(device.UpdateAgentCommand.CanExecute(null));
+
+        _nas.Update = () => "0.3.0";
+        var updating = device.UpdateAgentCommand.ExecuteAsync();
+        var question = Main.Confirmation!;
+        Assert.Equal(("Update the agent on STORAGE?", "Update agent", false), (question.Title, question.ConfirmLabel, question.HasOption));
+        Assert.Contains("The device itself keeps running", question.Message);
+        question.ConfirmCommand.Execute(null);
+        await updating;
+        await _nas.Installed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(("Updating the agent…", HomelabCtl.App.ViewModels.Tone.Warning, true), (device.StateText, device.StateTone, device.IsBusy));
+        Assert.False(device.UpdateAgentCommand.CanExecute(null));
+
+        // The new agent answers, and announces itself as it.
+        _nas.Info = _nas.Info with { Version = "0.3.0" };
+        _scene.Announce(_nas);
+        await _scene.Homelab.Monitor("nas")!.PollAsync();
+        Assert.Equal(("Online", "Agent 0.3.0"), (device.StateText, device.AgentText));
+        Assert.Null(Main.Notice);
+    }
+
+    [Fact]
+    public async Task Cancelling_does_nothing_and_what_the_agent_refuses_is_said()
+    {
+        var device = await _scene.RegisterAsync(_nas);
+        var asking = device.UpdateAgentCommand.ExecuteAsync();
+        Main.Confirmation!.CancelCommand.Execute(null);
+        await asking;
+        Assert.False(_nas.Installed.Task.IsCompleted);
+
+        var refused = device.UpdateAgentCommand.ExecuteAsync();
+        Main.Confirmation!.ConfirmCommand.Execute(null);
+        await refused;
+        Assert.Equal("Couldn't update the agent on STORAGE: The agent is up to date (0.2.0)", Main.Notice);
+        Assert.Equal("Online", device.StateText);
+
+        // Off: nothing to update.
+        device.Update(new HomelabCtl.Monitoring.DeviceSnapshot(HomelabCtl.Monitoring.DeviceState.Offline));
+        Assert.False(device.UpdateAgentCommand.CanExecute(null));
+        device.Update(device.Settings with { AgentVersion = null });
+        Assert.Equal("Agent version not known yet", device.AgentText);
+    }
+}

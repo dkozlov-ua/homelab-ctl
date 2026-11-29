@@ -18,6 +18,12 @@ internal sealed record AgentRequest
     /// <summary>Turn the device off, restart it or put it to sleep (<see cref="Action"/>).</summary>
     public const string Power = "power";
 
+    /// <summary>
+    /// Update the agent to the latest release on GitHub (0.2 and later): it finds, downloads and checks it itself,
+    /// and answers with its version (<see cref="AgentResponse.UpdateVersion"/>) before it installs it.
+    /// </summary>
+    public const string Update = "update";
+
     public required string Op { get; init; }
 
     /// <summary>The name of the device that asks, for the agent's log.</summary>
@@ -36,8 +42,11 @@ internal sealed record AgentResponse
     public AgentInfo? Info { get; init; }
     public Vitals? Vitals { get; init; }
 
-    /// <summary>For <see cref="AgentRequest.Power"/>: the device goes ahead once the answer is sent.</summary>
+    /// <summary>For <see cref="AgentRequest.Power"/> and <see cref="AgentRequest.Update"/>: it goes ahead once the answer is sent.</summary>
     public bool Accepted { get; init; }
+
+    /// <summary>For <see cref="AgentRequest.Update"/>: the version the agent updates to, e.g. "0.3.0".</summary>
+    public string? UpdateVersion { get; init; }
 
     public string? Error { get; init; }
 }

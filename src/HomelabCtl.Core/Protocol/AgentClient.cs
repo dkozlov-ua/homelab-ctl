@@ -10,6 +10,9 @@ public sealed class AgentClient : IDisposable
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(15);
 
+    /// <summary>An update's answer comes once the agent has downloaded it.</summary>
+    private static readonly TimeSpan UpdateTimeout = TimeSpan.FromMinutes(6);
+
     private readonly SecureChannel _channel;
     private readonly SemaphoreSlim _one = new(1, 1);
 
@@ -80,13 +83,35 @@ public sealed class AgentClient : IDisposable
         if (!response.Accepted) throw new LinkException("Unexpected answer");
     }
 
-    private async Task<AgentResponse> AskAsync(AgentRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks the agent to update itself to the latest release; returns the version it updates to once it has it
+    /// (downloaded and checked: it then installs it, and restarts).
+    /// </summary>
+    /// <exception cref="AgentRefusedException">There's no newer release, it couldn't get it, or the agent is too old to update itself.</exception>
+    public async Task<string> UpdateAgentAsync(CancellationToken cancellationToken)
+    {
+        AgentResponse response;
+        try
+        {
+            response = await AskAsync(new AgentRequest { Op = AgentRequest.Update, From = From }, cancellationToken, UpdateTime);
+        }
+        catch (AgentRefusedException ex) when (ex.Message.StartsWith("Unknown request", StringComparison.Ordinal))
+        {
+            throw new AgentRefusedException("Its agent is too old to update itself: update it by hand once (its setup; on the NAS, install.sh)");
+        }
+        return response.UpdateVersion ?? throw new LinkException("Unexpected answer");
+    }
+
+    /// <summary>How long an update's answer may take (a test makes it short).</summary>
+    internal TimeSpan UpdateTime { get; set; } = UpdateTimeout;
+
+    private async Task<AgentResponse> AskAsync(AgentRequest request, CancellationToken cancellationToken, TimeSpan? time = null)
     {
         await _one.WaitAsync(cancellationToken);
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(AnswerTime);
+            limit.CancelAfter(time ?? AnswerTime);
             AgentResponse response;
             try
             {

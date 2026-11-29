@@ -14,6 +14,15 @@ public interface IAgentHost
 
     /// <summary>Does it: by now the app has its answer. Only an action in <see cref="AgentInfo.Actions"/> gets here.</summary>
     Task PowerAsync(PowerAction action, bool force, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the latest release of the agent ready to install (found, downloaded, checked), and says its version.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is none newer, or it can't be had: the message says why.</exception>
+    Task<string> PrepareUpdateAsync(CancellationToken cancellationToken);
+
+    /// <summary>Starts installing what <see cref="PrepareUpdateAsync"/> got ready: it stops this agent, and starts the new one.</summary>
+    void InstallUpdate();
 }
 
 /// <summary>
@@ -157,7 +166,7 @@ public sealed class AgentServer : IDisposable
                     first = false;
                     var response = await AnswerAsync(request, remote);
                     await channel.SendAsync(AgentJson.Write(response), _stop.Token);
-                    if (response.Accepted) _ = PowerLaterAsync(request.Action, request.Force);
+                    if (response.Accepted && request.Op == AgentRequest.Power) _ = PowerLaterAsync(request.Action, request.Force);
                 }
             }
         }
@@ -198,6 +207,13 @@ public sealed class AgentServer : IDisposable
                     _log?.Invoke($"{request.From ?? "An app"} ({remote}) asked to {Words.Verb(request.Action)}{(request.Force ? ", closing apps" : "")}");
                     return new AgentResponse { Accepted = true };
 
+                case AgentRequest.Update:
+                    _log?.Invoke($"{request.From ?? "An app"} ({remote}) asked to update the agent");
+                    var version = await _host.PrepareUpdateAsync(_stop.Token);
+                    _log?.Invoke($"Updating the agent to {version}");
+                    _ = UpdateLaterAsync();
+                    return new AgentResponse { Accepted = true, UpdateVersion = version };
+
                 default:
                     return new AgentResponse { Error = $"Unknown request '{request.Op}'" };
             }
@@ -222,6 +238,24 @@ public sealed class AgentServer : IDisposable
         catch (Exception ex)
         {
             _log?.Invoke($"Couldn't {Words.Verb(action)}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Installs the update once the answer is out (it goes ahead even if the app has gone meanwhile).</summary>
+    private async Task UpdateLaterAsync()
+    {
+        try
+        {
+            await Task.Delay(_powerDelay, _stop.Token);
+            _host.InstallUpdate();
+        }
+        catch (OperationCanceledException)
+        {
+            // The agent is stopping.
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"Couldn't update the agent: {ex.Message}");
         }
     }
 

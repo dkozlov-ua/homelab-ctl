@@ -249,7 +249,7 @@ public sealed class AgentEdgeTests
         Directory.CreateDirectory(Path.Combine(root.Path, "sbin"));
         File.WriteAllText(Path.Combine(root.Path, "sbin", "getsysinfo"), "");
         var runner = new FakeRunner();
-        var host = DeviceHost.ForLinux(new AgentConfig("id"), runner, root.Path);
+        var host = DeviceHost.ForLinux(new AgentConfig("id"), runner, root.File("update"), root.Path);
 
         var info = host.Describe();
         Assert.Equal((DeviceKind.Nas, "QTS 5.2.11"), (info.Kind, info.Os));
@@ -259,7 +259,7 @@ public sealed class AgentEdgeTests
         await host.PowerAsync(PowerAction.Shutdown, force: true, TestContext.Current.CancellationToken);
         Assert.EndsWith("/sbin/poweroff", runner.Calls[^1].File);
 
-        var plain = DeviceHost.ForThisDevice(new AgentConfig("id"), runner, windows: false).Describe();
+        var plain = DeviceHost.ForThisDevice(new AgentConfig("id"), runner, "update", windows: false).Describe();
         Assert.Equal((DeviceKind.Pc, "Linux"), (plain.Kind, plain.Os));
     }
 

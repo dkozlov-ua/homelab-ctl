@@ -13,7 +13,8 @@ public sealed class DeviceMonitorTests : IAsyncDisposable
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero));
     private readonly FakeHost _host = new();
     private readonly FakeWakeSender _wake = new();
-    private readonly DeviceMonitor.Timings _timings = new(Wake: TimeSpan.FromMinutes(5), Down: TimeSpan.FromMinutes(3), Restart: TimeSpan.FromMinutes(10));
+    private readonly DeviceMonitor.Timings _timings = new(Wake: TimeSpan.FromMinutes(5), Down: TimeSpan.FromMinutes(3), Restart: TimeSpan.FromMinutes(10),
+        Update: TimeSpan.FromMinutes(3));
     private AgentServer? _server;
     private int _port;
     private IPAddress? _address = IPAddress.Loopback;

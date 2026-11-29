@@ -13,6 +13,7 @@ namespace HomelabCtl.Agent;
 ///   HomelabCtl.Agent --set-code CODE       set the homelab code (--set-code-file FILE: from a file's first line)
 ///   HomelabCtl.Agent --set-name NAME       what the apps call the device at first (--set-name "": its host name)
 ///   HomelabCtl.Agent --show                the configuration (not the code) and what the agent would report
+///   HomelabCtl.Agent --update              update to the latest release, as an app's "Update agent" does
 ///   HomelabCtl.Agent --install             Windows: register the service and its firewall rules, and start it
 ///   HomelabCtl.Agent --uninstall           Windows: stop and remove them
 ///   ... --config PATH                      another agent.json than the default
@@ -31,8 +32,9 @@ public sealed class AgentCli(
     public const int Failed = 1;
     public const int Usage = 2;
 
-    private readonly Func<AgentConfig, IAgentHost> _host = host ?? (config => DeviceHost.ForThisDevice(config, runner));
+
     private readonly Func<AgentConfig, IAgentHost, AgentLog, AgentRuntime> _runtime = runtime ?? LanRuntime;
+    private Func<AgentConfig, IAgentHost> _host = null!;
     private readonly Action<Func<CancellationToken, Task>> _service = service ?? RunAsService;
     private readonly string _exe = exePath ?? Environment.ProcessPath!;
     private readonly bool _windows = windows ?? OperatingSystem.IsWindows();
@@ -53,17 +55,19 @@ public sealed class AgentCli(
                     command = args[i];
                     value = args[++i];
                     break;
-                case "--service" or "--show" or "--install" or "--uninstall" or "--version" or "--help" when command is null:
+                case "--service" or "--show" or "--update" or "--install" or "--uninstall" or "--version" or "--help" when command is null:
                     command = args[i];
                     break;
                 default:
                     output.WriteLine($"Unknown or incomplete option: {args[i]}");
-                    output.WriteLine("Options: --set-code CODE | --set-code-file FILE | --set-name NAME | --show | --install | --uninstall | --service | --version, and --config PATH");
+                    output.WriteLine("Options: --set-code CODE | --set-code-file FILE | --set-name NAME | --show | --update | --install | --uninstall | --service | --version, and --config PATH");
                     return Usage;
             }
         }
 
         var store = new AgentConfigStore(configPath);
+        var updates = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath))!, "update");
+        _host = host ?? (config => DeviceHost.ForThisDevice(config, runner, updates));
         var log = new AgentLog(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath))!, "agent.log"), command is null ? output : null);
         try
         {
@@ -96,6 +100,14 @@ public sealed class AgentCli(
                     Show(store);
                     return Ok;
 
+                case "--update":
+                    var device = _host(store.Load());
+                    output.WriteLine("Looking for a newer agent...");
+                    var version = await device.PrepareUpdateAsync(cancellationToken);
+                    device.InstallUpdate();
+                    output.WriteLine($"Updating to {version}: the installer stops this agent and starts the new one (its log: {updates})");
+                    return Ok;
+
                 case "--install":
                     RequireWindows();
                     await new ServiceInstaller(runner, output.WriteLine).InstallAsync(_exe, store.Load().Port, cancellationToken);
@@ -112,7 +124,7 @@ public sealed class AgentCli(
 
                 default: // --help
                     output.WriteLine("Homelab Control agent: lets the Homelab Control apps on the local network read this device and turn it off.");
-                    output.WriteLine("Options: --set-code CODE | --set-code-file FILE | --set-name NAME | --show | --install | --uninstall | --service | --version, and --config PATH");
+                    output.WriteLine("Options: --set-code CODE | --set-code-file FILE | --set-name NAME | --show | --update | --install | --uninstall | --service | --version, and --config PATH");
                     return Ok;
             }
         }

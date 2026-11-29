@@ -29,13 +29,16 @@
                                     <Button Content="Rename" Command="{Binding RenameCommand}" />
                                     <Button Content="Forget" Command="{Binding ForgetCommand}" />
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                                     <Ellipse Classes="dot" views:Toned.Tone="{Binding Device.StateTone}" />
                                     <TextBlock Classes="caption" Text="{Binding Device.StateText}" Margin="0,0,8,0" />
                                     <TextBlock Classes="caption" Text="{Binding Device.KindText}" Margin="0,0,8,0" />
-                                    <TextBlock Classes="caption" Text="{Binding Device.Os}" />
-                                </StackPanel>
-                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="detail" Margin="0,4,0,0">
+                                    <TextBlock Classes="caption" Text="{Binding Device.Os}" Margin="0,0,8,0" />
+                                    <TextBlock Classes="caption" Text="{Binding Device.AgentText}" />
+                                </WrapPanel>
+                                <Button Grid.Row="2" Grid.Column="1" Content="Update agent" Command="{Binding Device.UpdateAgentCommand}"
+                                        HorizontalAlignment="Right" Margin="8,4,0,0" />
+                                <TextBlock Grid.Row="2" Classes="detail" Margin="0,4,0,0" VerticalAlignment="Center" TextWrapping="Wrap">
                                     <Run Text="{Binding Device.AddressText}" />
                                     <Run Text=" · " />
                                     <Run Text="{Binding Device.MacText}" />

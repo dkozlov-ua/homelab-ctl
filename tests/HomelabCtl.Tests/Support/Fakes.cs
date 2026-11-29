@@ -100,6 +100,22 @@ public sealed class FakeHost : IAgentHost
         Powered.TrySetResult();
         return PowerFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
     }
+
+    /// <summary>What an update finds: its version, or why not (thrown).</summary>
+    public Func<string> Update { get; set; } = () => throw new InvalidOperationException("The agent is up to date (0.2.0)");
+
+    /// <summary>Installing the update: by default it does nothing more (the test plays the new agent).</summary>
+    public Action Install { get; set; } = () => { };
+
+    public TaskCompletionSource Installed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<string> PrepareUpdateAsync(CancellationToken cancellationToken) => Task.FromResult(Update());
+
+    public void InstallUpdate()
+    {
+        Installed.TrySetResult();
+        Install();
+    }
 }
 
 /// <summary>Commands answered from a script; what was asked is kept.</summary>
@@ -114,15 +130,28 @@ public sealed class FakeRunner : ICommandRunner
 
     public Exception? Failure { get; set; }
 
+    /// <summary>What a command does besides answering (e.g. tar unpacking files).</summary>
+    public Action<string, IReadOnlyList<string>>? Effect { get; set; }
+
     public Task<CommandResult> RunAsync(string file, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         lock (Calls) Calls.Add((file, arguments));
         if (Failure is not null) throw Failure;
+        Effect?.Invoke(file, arguments);
         var line = string.Join(' ', [Path.GetFileName(file), .. arguments]);
         return Task.FromResult(Answers.GetValueOrDefault(line, Default));
     }
 
     public IEnumerable<string> Lines => Calls.Select(c => string.Join(' ', [Path.GetFileName(c.File), .. c.Arguments]));
+
+    /// <summary>What was started to run on its own (an update's installer).</summary>
+    public List<(string File, IReadOnlyList<string> Arguments)> Started { get; } = [];
+
+    public void Start(string file, IReadOnlyList<string> arguments)
+    {
+        if (Failure is not null) throw Failure;
+        lock (Started) Started.Add((file, arguments));
+    }
 }
 
 /// <summary>Records the magic packets instead of sending them.</summary>

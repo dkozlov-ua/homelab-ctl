@@ -158,7 +158,7 @@ public sealed class Homelab : IAsyncDisposable
         var address = heard.Address.ToString();
         var card = heard.Info.Cards.FirstOrDefault(c => c.Address == address) ?? heard.Info.Cards.FirstOrDefault();
         return new DeviceSettings(heard.Info.AgentId, name, heard.Info.Kind, WakeOnLan.FormatMac(card?.Mac), address,
-            card?.PrefixLength, heard.Port, heard.Info.Os, heard.Info.Actions);
+            card?.PrefixLength, heard.Port, heard.Info.Os, heard.Info.Actions, AgentVersion: heard.Info.Version);
     }
 
     /// <summary>Sets the homelab code (null: none); the agents are heard with it from now on.</summary>

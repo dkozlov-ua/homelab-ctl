@@ -570,7 +570,7 @@ public sealed class AgentPartsTests
         Assert.Equal(Environment.MachineName,
             new DeviceHost(new AgentConfig("id"), DeviceKind.Pc, "x", () => [], _ => null!, (_, _, _) => Task.CompletedTask).Describe().Host);
 
-        var mine = DeviceHost.ForThisDevice(new AgentConfig("id"), new FakeRunner()).Describe();
+        var mine = DeviceHost.ForThisDevice(new AgentConfig("id"), new FakeRunner(), Path.Combine(Path.GetTempPath(), "hlc-tests-updates")).Describe();
         Assert.Equal(DeviceKind.Pc, mine.Kind);
         Assert.StartsWith("Windows", mine.Os);
     }

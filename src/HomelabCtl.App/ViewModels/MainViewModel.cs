@@ -158,7 +158,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 continue;
             }
             // Made as the device is registered, before its monitor starts: its readings come as DeviceChanged.
-            _devices[device.Id] = new DeviceViewModel(device, PowerAsync, WakeAsync);
+            _devices[device.Id] = new DeviceViewModel(device, PowerAsync, WakeAsync, UpdateAgentAsync);
         }
         foreach (var gone in _devices.Keys.Except(_homelab.Settings.Devices.Select(d => d.Id)).ToList()) _devices.Remove(gone);
     }
@@ -178,6 +178,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         var (confirmed, force) = await AskAsync(new ConfirmationViewModel($"{Words.Button(action)} {device.Name}?", message, Words.Button(action), option));
         if (!confirmed) return;
         await GuardAsync(device, $"Couldn't {what} {device.Name}", () => _homelab.Monitor(device.Id)!.PowerAsync(action, force, CancellationToken.None));
+    }
+
+    private async Task UpdateAgentAsync(DeviceViewModel device)
+    {
+        if (!await ConfirmAsync($"Update the agent on {device.Name}?",
+            "The agent gets the latest release from GitHub, checks it, installs it and starts again, in a minute or so. " +
+            "The device itself keeps running.", "Update agent"))
+            return;
+        await GuardAsync(device, $"Couldn't update the agent on {device.Name}", () => _homelab.Monitor(device.Id)!.UpdateAgentAsync(CancellationToken.None));
     }
 
     private Task WakeAsync(DeviceViewModel device) =>
