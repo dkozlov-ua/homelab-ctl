@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The app: the UPS Tools mesh member against UPS Tools' own sharing server, the view models over a real controller
+    and real agents on loopback, and the views on Avalonia's headless platform (rendered with Skia: the screenshot
+    tests write what each screen looks like to TestResults\screens).
+
+    Coverage is measured on every run and must stay at 100 % of the lines and branches of HomelabCtl.App, as for
+    Core and the agent (tests\HomelabCtl.Tests). The report: TestResults\coverage.cobertura.xml.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HomelabCtl.App.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <CollectCoverage>true</CollectCoverage>
+    <Include>[HomelabCtl.App]*</Include>
+    <ExcludeByAttribute>ExcludeFromCodeCoverage,GeneratedCode,CompilerGenerated</ExcludeByAttribute>
+    <ExcludeByFile>**/*.g.cs</ExcludeByFile>
+    <SkipAutoProps>true</SkipAutoProps>
+    <CoverletOutput>$(MSBuildThisFileDirectory)TestResults/</CoverletOutput>
+    <CoverletOutputFormat>cobertura</CoverletOutputFormat>
+    <Threshold>100</Threshold>
+    <ThresholdType>line,branch</ThresholdType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
+    <PackageReference Include="coverlet.msbuild" Version="10.1.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The fakes of the Core tests (a memory network, an agent's device): the app's tests run real agents with them. -->
+    <Compile Include="..\HomelabCtl.Tests\Support\Fakes.cs" Link="Support\Fakes.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HomelabCtl.App\HomelabCtl.App.csproj" />
+    <ProjectReference Include="..\..\src\HomelabCtl.Agent\HomelabCtl.Agent.csproj" />
+  </ItemGroup>
+
+</Project>

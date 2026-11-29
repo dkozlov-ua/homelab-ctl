@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
+  <!-- The agents and UPS Tools: announcements over Wi-Fi multicast, requests over TCP, wake-up packets as broadcasts. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+  <!-- The homelab is on the local network, where nothing speaks TLS: the agents' links are encrypted by the app. -->
+  <application android:label="Homelab Control" android:icon="@drawable/icon" android:supportsRtl="true" />
+</manifest>

@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Android app: the app (src/HomelabCtl.App) in an activity. Needs the .NET "android" workload, so it isn't in
+    HomelabCtl.slnx (building the Windows app doesn't need it): see README.md → Android.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HomelabCtl.Droid</RootNamespace>
+    <AssemblyName>HomelabCtl.Android</AssemblyName>
+    <ApplicationId>com.dkozlov.homelabctl</ApplicationId>
+    <ApplicationTitle>Homelab Control</ApplicationTitle>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <!-- X.Y.Z → X·10000 + Y·100 + Z: each release a higher versionCode, as Android wants for updates. -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($(Version.Split('.')[0]), 10000)), $([MSBuild]::Multiply($(Version.Split('.')[1]), 100)))), $(Version.Split('.')[2])))</ApplicationVersion>
+    <!-- A plain APK, to install by hand. -->
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!--
+      Release builds are trimmed and compiled ahead of time (the SDK's defaults): a smaller APK that starts faster.
+      That works because the JSON (settings, the protocols) goes through serializers generated at build time and the
+      views through compiled bindings, not reflection; the trim analyzers (TreatWarningsAsErrors) catch the rest.
+    -->
+    <TrimMode>full</TrimMode>
+    <!-- One APK that installs on any phone, also when built in Debug and copied off this PC. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!--
+    Release builds are signed with the app's own key, so that each one updates the installed app: an APK signed with
+    another key can't, it could only replace the app after an uninstall that loses its settings. The key is outside
+    the repo, in ~/.homelabctl-android (release.keystore, and keystore-password with its password), as UPS Tools'
+    is in ~/.upstools-android; HomelabCtlKeystoreFolder points elsewhere. Without it, Release fails rather than fall
+    back to the SDK's debug key. Debug builds use the debug key, as usual. RELEASE.md → Android says how to make it.
+  -->
+  <PropertyGroup>
+    <HomelabCtlKeystoreFolder Condition="'$(HomelabCtlKeystoreFolder)' == ''">$(USERPROFILE)\.homelabctl-android</HomelabCtlKeystoreFolder>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(HomelabCtlKeystoreFolder)\release.keystore</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>homelabctl</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>file:$(HomelabCtlKeystoreFolder)\keystore-password</AndroidSigningStorePass>
+    <!-- The same password, from a copy: apksigner reads a file named for both passwords as two lines. -->
+    <HomelabCtlKeyPassFile>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)key-password</HomelabCtlKeyPassFile>
+    <AndroidSigningKeyPass>file:$(HomelabCtlKeyPassFile)</AndroidSigningKeyPass>
+  </PropertyGroup>
+  <Target Name="HomelabCtlKeyPassFile" BeforeTargets="_Sign" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(HomelabCtlKeystoreFolder)\keystore-password" DestinationFiles="$(HomelabCtlKeyPassFile)" />
+  </Target>
+  <Target Name="HomelabCtlCheckKeystore" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="!Exists('$(AndroidSigningKeyStore)') Or !Exists('$(HomelabCtlKeystoreFolder)\keystore-password')"
+           Text="The app's signing key isn't in $(HomelabCtlKeystoreFolder) (release.keystore and keystore-password): see RELEASE.md → Android. Once there is one, never make another: an APK signed with it couldn't update the installed app." />
+  </Target>
+
+  <ItemGroup>
+    <AndroidResource Include="Resources\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" Version="12.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HomelabCtl.App\HomelabCtl.App.csproj" />
+  </ItemGroup>
+
+</Project>

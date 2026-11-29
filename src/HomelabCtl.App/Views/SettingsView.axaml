@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HomelabCtl.App.ViewModels"
+             x:Class="HomelabCtl.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <ScrollViewer>
+        <StackPanel Margin="0,8,0,12">
+            <TextBlock Classes="page" Text="Settings" />
+
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Homelab code" />
+                    <TextBlock Classes="detail"
+                               Text="The secret this app and the agents share: the agents announce themselves with it and do nothing for anyone without it. Give each agent the same code when you install it." />
+                    <WrapPanel>
+                        <TextBox Name="HomelabCodeBox" Text="{Binding HomelabCode}" PlaceholderText="16 letters and digits" MinWidth="220" Margin="0,0,8,8"
+                                 FontFamily="Consolas, Menlo, monospace" AutomationProperties.Name="Homelab code" />
+                        <Button Content="Save" Command="{Binding ApplyCodeCommand}" Classes="accent" Margin="0,0,8,8" />
+                        <Button Content="New code" Command="{Binding NewCodeCommand}" Margin="0,0,8,8" />
+                        <Button Content="Copy" Command="{Binding CopyCodeCommand}" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Classes="caption" Text="{Binding CodeMessage}" IsVisible="{Binding CodeMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="UPS Tools" />
+                    <TextBlock Classes="detail"
+                               Text="With the sharing code of your UPS Tools PCs (UPS Tools → Configuration → Network sharing), the app reads their UPSes as they share them. It only listens: it never connects to a UPS itself, or changes which PC does." />
+                    <WrapPanel>
+                        <TextBox Name="UpsCodeBox" Text="{Binding UpsCode}" PlaceholderText="UPS Tools' sharing code" MinWidth="220" Margin="0,0,8,8"
+                                 FontFamily="Consolas, Menlo, monospace" AutomationProperties.Name="UPS Tools sharing code" />
+                        <Button Content="Save" Command="{Binding ApplyUpsCodeCommand}" Classes="accent" Margin="0,0,8,8" />
+                        <Button Content="Turn off" Command="{Binding ClearUpsCodeCommand}" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Classes="caption" Text="{Binding UpsMessage}" IsVisible="{Binding UpsMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="caption" Text="{Binding UpsStatus}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Update period" />
+                    <Grid ColumnDefinitions="Auto,*">
+                        <NumericUpDown Name="PollBox" Value="{Binding PollSeconds}" Minimum="2" Maximum="300" Increment="1" FormatString="0"
+                                       MinWidth="140" AutomationProperties.Name="Update period in seconds" />
+                        <TextBlock Grid.Column="1" Classes="caption" Text="seconds between readings of each device" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Another device" />
+                    <TextBlock Classes="detail"
+                               Text="Set up the app on your phone (or PC) as this one is: copy the settings here, and paste them there. The devices, the widgets and both codes come along." />
+                    <WrapPanel>
+                        <Button Content="Copy settings" Command="{Binding CopySettingsCommand}" Margin="0,0,8,8" />
+                        <Button Content="Paste settings" Command="{Binding PasteSettingsCommand}" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Classes="caption" Text="{Binding TransferMessage}" IsVisible="{Binding TransferMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Classes="detail" Margin="8,4" Text="{Binding Version}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

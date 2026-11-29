@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What the agent and the apps share: the homelab code, the encrypted link, discovery, Wake-on-LAN, the agent
+    protocol, the vitals parsers, and the apps' devices, monitors, dashboard and settings. No UI, no platform: the
+    agent (Windows, QNAP) and both apps (Windows, Android) run it as it is.
+  -->
+  <PropertyGroup>
+    <RootNamespace>HomelabCtl</RootNamespace>
+    <!-- The Android app and the NAS agent are trimmed: the analyzers flag what wouldn't survive it (e.g. JSON through reflection). -->
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HomelabCtl.Tests" />
+    <InternalsVisibleTo Include="HomelabCtl.App.Tests" />
+  </ItemGroup>
+
+</Project>

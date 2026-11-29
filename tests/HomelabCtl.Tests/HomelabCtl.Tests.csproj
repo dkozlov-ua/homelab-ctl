@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Core and the agent: the code, the link, discovery, Wake-on-LAN, the agent protocol over real loopback sockets,
+    the apps' monitors and controller, and the agent's collectors against recorded /proc, /sys and getsysinfo output.
+
+    Coverage is measured on every run and must stay at 100 % of the lines and branches of HomelabCtl.Core and
+    HomelabCtl.Agent; what only a real device can run (sleeping the PC, the Service Control Manager) is marked
+    [ExcludeFromCodeCoverage] with the reason. The report: TestResults\coverage.cobertura.xml.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HomelabCtl.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <CollectCoverage>true</CollectCoverage>
+    <Include>[HomelabCtl.Core]*,[HomelabCtl.Agent]*</Include>
+    <ExcludeByAttribute>ExcludeFromCodeCoverage,GeneratedCode,CompilerGenerated</ExcludeByAttribute>
+    <ExcludeByFile>**/*.g.cs</ExcludeByFile>
+    <SkipAutoProps>true</SkipAutoProps>
+    <CoverletOutput>$(MSBuildThisFileDirectory)TestResults/</CoverletOutput>
+    <CoverletOutputFormat>cobertura</CoverletOutputFormat>
+    <Threshold>100</Threshold>
+    <ThresholdType>line,branch</ThresholdType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.msbuild" Version="10.1.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HomelabCtl.Core\HomelabCtl.Core.csproj" />
+    <ProjectReference Include="..\..\src\HomelabCtl.Agent\HomelabCtl.Agent.csproj" />
+  </ItemGroup>
+
+</Project>

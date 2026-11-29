@@ -1,0 +1,147 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HomelabCtl.App.App"
+             Name="Homelab Control"
+             RequestedThemeVariant="Default">
+
+    <!-- The palette is UPS Tools' (its Android app's), so that the two apps look alike side by side. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="PageBrush" Color="#F3F4F6" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CardStrokeBrush" Color="#E2E5E9" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#1B1F23" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#5F6B76" />
+                    <SolidColorBrush x:Key="TrackBrush" Color="#E2E5E9" />
+                    <SolidColorBrush x:Key="GoodBrush" Color="#2E7D32" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#E89A00" />
+                    <SolidColorBrush x:Key="BadBrush" Color="#C62828" />
+                    <SolidColorBrush x:Key="NeutralBrush" Color="#607D8B" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#0E7490" />
+                    <SolidColorBrush x:Key="ScrimBrush" Color="#80000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="PageBrush" Color="#121417" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#1E2226" />
+                    <SolidColorBrush x:Key="CardStrokeBrush" Color="#2E343A" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#ECEFF1" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#9AA4AD" />
+                    <SolidColorBrush x:Key="TrackBrush" Color="#2E343A" />
+                    <SolidColorBrush x:Key="GoodBrush" Color="#66BB6A" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#FFB300" />
+                    <SolidColorBrush x:Key="BadBrush" Color="#EF5350" />
+                    <SolidColorBrush x:Key="NeutralBrush" Color="#90A4AE" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#22D3EE" />
+                    <SolidColorBrush x:Key="ScrimBrush" Color="#A0000000" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Icons (24 x 24). Power, pencil and check: Material Design Icons (Apache License 2.0). -->
+            <StreamGeometry x:Key="IconPc">F1 M2,3 H22 V17 H13 V19 H16 V21 H8 V19 H11 V17 H2 Z M4,5 V15 H20 V5 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconNas">F1 M3,3 H21 V10 H3 Z M3,12 H21 V19 H3 Z M5,5.5 V7.5 H7 V5.5 Z M5,14.5 V16.5 H7 V14.5 Z M10,6 V7 H19 V6 Z M10,15 V16 H19 V15 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconUps">F1 M2,7 H18 V17 H2 Z M4,9 V15 H16 V9 Z M19,10 H22 V14 H19 Z M5,10 H11 V14 H5 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconPower">M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13</StreamGeometry>
+            <StreamGeometry x:Key="IconEdit">M3,17.25V21H6.75L17.81,9.94L14.06,6.19L3,17.25M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04Z</StreamGeometry>
+            <StreamGeometry x:Key="IconDone">M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z</StreamGeometry>
+            <StreamGeometry x:Key="IconHandle">M4,7 H20 V9 H4 Z M4,11 H20 V13 H4 Z M4,15 H20 V17 H4 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconClose">M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconUp">M12,8 L18,14 L16.6,15.4 L12,10.8 L7.4,15.4 L6,14 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconDown">M12,16 L6,10 L7.4,8.6 L12,13.2 L16.6,8.6 L18,10 Z</StreamGeometry>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <Fluent2Theme />
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Margin" Value="6" />
+        </Style>
+        <Style Selector="Border.card.dragging">
+            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.page">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="6,4,6,8" />
+        </Style>
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.detail">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.error">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource BadBrush}" />
+        </Style>
+
+        <!-- Tones (views:Toned.Tone) on text, dots and bars. -->
+        <Style Selector="TextBlock.good"><Setter Property="Foreground" Value="{DynamicResource GoodBrush}" /></Style>
+        <Style Selector="TextBlock.warning"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+        <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource BadBrush}" /></Style>
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Fill" Value="{DynamicResource NeutralBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.good"><Setter Property="Fill" Value="{DynamicResource GoodBrush}" /></Style>
+        <Style Selector="Ellipse.dot.warning"><Setter Property="Fill" Value="{DynamicResource WarningBrush}" /></Style>
+        <Style Selector="Ellipse.dot.bad"><Setter Property="Fill" Value="{DynamicResource BadBrush}" /></Style>
+        <Style Selector="ProgressBar.meter">
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="MinHeight" Value="6" />
+            <Setter Property="Margin" Value="0,3,0,6" />
+            <Setter Property="Background" Value="{DynamicResource TrackBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource GoodBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.meter.warning"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+        <Style Selector="ProgressBar.meter.bad"><Setter Property="Foreground" Value="{DynamicResource BadBrush}" /></Style>
+        <Style Selector="ProgressBar.meter.neutral"><Setter Property="Foreground" Value="{DynamicResource NeutralBrush}" /></Style>
+
+        <Style Selector="PathIcon.kind">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+
+        <!-- Small square icon-only buttons (the widgets' edit bar). -->
+        <Style Selector="Button.icon">
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="2,0,0,0" />
+        </Style>
+        <Style Selector="Button.icon PathIcon">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+        </Style>
+    </Application.Styles>
+</Application>

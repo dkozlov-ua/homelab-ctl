@@ -1,0 +1,114 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using HomelabCtl.App.Tests.Support;
+using HomelabCtl.App.Views;
+using HomelabCtl.Protocol;
+using HomelabCtl.Settings;
+using HomelabCtl.Tests.Support;
+using UpsTools.Core.Sharing;
+
+namespace HomelabCtl.App.Tests;
+
+/// <summary>
+/// The screens as they look, drawn headless into TestResults\screens: to look at after a change to the views (and
+/// where the README's screenshots come from). They check only that each screen draws.
+/// </summary>
+public sealed class ScreenshotTests
+{
+    private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "TestResults", "screens");
+
+    internal static async Task<Scene> HomelabAsync()
+    {
+        var scene = new Scene(action => Dispatcher.UIThread.Post(action));
+        await scene.StartAsync();
+        var nas = scene.Agent("nas", "NAS61BEFB", DeviceKind.Nas);
+        nas.Vitals = () => new Vitals
+        {
+            Timestamp = DateTimeOffset.Now,
+            Uptime = TimeSpan.FromHours(77.5),
+            CpuPercent = 34,
+            MemoryTotalBytes = 4_073_000_000,
+            MemoryUsedBytes = 2_077_000_000,
+            Volumes = [new VolumeUsage("Volume 1", 1_600_000_000_000, 438_000_000_000), new VolumeUsage("Volume 2", 9_700_000_000_000, 850_000_000_000)],
+            Temperatures = [new Temperature("CPU", 45), new Temperature("GPU", 40.6), new Temperature("Disk 1", 35)],
+            Fans = [new FanSpeed("Fan", 1460)],
+        };
+        await scene.RegisterAsync(nas);
+
+        // A PC that is off: registered earlier (here: its settings pasted), not heard since.
+        var settings = scene.Homelab.Settings;
+        scene.Homelab.Import(SettingsStore.Export(settings with
+        {
+            Devices = [.. settings.Devices, new DeviceSettings("pc", "DESKTOP-0MK07NF", DeviceKind.Pc, "BC:FC:E7:62:D6:E3", Os: "Windows 11 Pro 25H2",
+                Actions: [PowerAction.Shutdown, PowerAction.Restart, PowerAction.Sleep, PowerAction.Hibernate])],
+            Widgets = [.. settings.Widgets, new WidgetSettings("pc-status", WidgetKind.DeviceStatus, "pc"), new WidgetSettings("pc-controls", WidgetKind.DeviceControls, "pc")],
+        }));
+        await scene.Homelab.Monitor("nas")!.PollAsync();
+        await scene.Homelab.Monitor("pc")!.PollAsync();
+
+        scene.ViewModel.Settings.UpsCode = Scene.UpsCode;
+        await scene.ViewModel.Settings.ApplyUpsCodeCommand.ExecuteAsync();
+        scene.ShareUps(Scene.Status(grid: false, battery: 64, load: 180));
+        await UntilAsync(() => scene.Ups.Find(SharingHub.KeyOf(Scene.DeskUps))?.Status is not null);
+        scene.Homelab.AddWidget(WidgetKind.Ups, SharingHub.KeyOf(Scene.DeskUps), "Desk");
+        scene.Agent("new", "MEDIA-PC", DeviceKind.Pc);
+        Dispatcher.UIThread.RunJobs();
+        return scene;
+    }
+
+    /// <summary>Waits for something another thread does, letting the dispatcher run meanwhile.</summary>
+    internal static async Task UntilAsync(Func<bool> condition, int timeoutMs = 10_000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (!condition())
+        {
+            if (Environment.TickCount64 > deadline) throw new TimeoutException("Timed out");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    internal static string Capture(Window window, string name)
+    {
+        Directory.CreateDirectory(Folder);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing drawn");
+        var path = Path.GetFullPath(Path.Combine(Folder, $"{name}.png"));
+        frame.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        return path;
+    }
+
+    [AvaloniaFact]
+    public async Task Every_screen_draws()
+    {
+        await using var scene = await HomelabAsync();
+        var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 860 };
+        window.Show();
+        Assert.True(File.Exists(Capture(window, "dashboard")));
+
+        scene.ViewModel.Dashboard.IsEditing = true;
+        Assert.True(File.Exists(Capture(window, "dashboard-editing")));
+        scene.ViewModel.Dashboard.IsEditing = false;
+
+        scene.ViewModel.SelectedTab = 1;
+        Assert.True(File.Exists(Capture(window, "devices")));
+        scene.ViewModel.SelectedTab = 2;
+        Assert.True(File.Exists(Capture(window, "settings")));
+
+        scene.ViewModel.SelectedTab = 0;
+        var confirm = scene.Device("nas").PowerButtons[0].Command.ExecuteAsync();
+        Assert.True(File.Exists(Capture(window, "confirmation")));
+        scene.ViewModel.Confirmation!.CancelCommand.Execute(null);
+        await confirm;
+
+        // A phone held upright: one column.
+        window.Width = 400;
+        window.Height = 860;
+        Assert.True(File.Exists(Capture(window, "phone")));
+        window.Close();
+    }
+}

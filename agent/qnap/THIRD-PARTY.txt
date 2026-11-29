@@ -1,0 +1,12 @@
+The Homelab Control agent for QNAP NAS ships these libraries from Alpine Linux 3.22 (aarch64), unchanged, in lib/:
+
+  ld-musl-aarch64.so.1   musl libc 1.2.5            MIT license                          https://musl.libc.org/
+  libgcc_s.so.1          GCC 14.2.0 runtime         GPL-3.0 with the GCC Runtime         https://gcc.gnu.org/
+  libstdc++.so.6         GCC 14.2.0 libstdc++         Library Exception
+  libssl.so.3            OpenSSL 3.5.9              Apache License 2.0                   https://www.openssl.org/
+  libcrypto.so.3
+
+Their sources and license texts are in Alpine's aports (https://gitlab.alpinelinux.org/alpine/aports, packages
+main/musl, main/gcc and main/openssl) and at the projects' own sites above.
+
+The agent itself is .NET 10 (MIT license, https://github.com/dotnet/runtime), compiled into HomelabCtl.Agent.

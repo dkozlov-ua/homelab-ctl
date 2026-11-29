@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HomelabCtl.Core/HomelabCtl.Core.csproj" />
+    <Project Path="src/HomelabCtl.Agent/HomelabCtl.Agent.csproj" />
+    <Project Path="src/HomelabCtl.App/HomelabCtl.App.csproj" />
+    <Project Path="src/HomelabCtl.Desktop/HomelabCtl.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HomelabCtl.Tests/HomelabCtl.Tests.csproj" />
+    <Project Path="tests/HomelabCtl.App.Tests/HomelabCtl.App.Tests.csproj" />
+  </Folder>
+</Solution>

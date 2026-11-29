@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HomelabCtl.App.ViewModels"
+             xmlns:views="using:HomelabCtl.App.Views"
+             x:Class="HomelabCtl.App.Views.MainView"
+             x:DataType="vm:MainViewModel"
+             Background="{DynamicResource PageBrush}">
+    <Grid RowDefinitions="*,Auto">
+        <TabControl SelectedIndex="{Binding SelectedTab}" Padding="0" Margin="6,4,6,0">
+            <TabItem Header="Dashboard" AutomationProperties.AutomationId="DashboardTab">
+                <views:DashboardView DataContext="{Binding Dashboard}" />
+            </TabItem>
+            <TabItem Header="Devices" AutomationProperties.AutomationId="DevicesTab">
+                <views:DevicesView DataContext="{Binding Devices}" />
+            </TabItem>
+            <TabItem Header="Settings" AutomationProperties.AutomationId="SettingsTab">
+                <views:SettingsView DataContext="{Binding Settings}" />
+            </TabItem>
+        </TabControl>
+
+        <!-- What went wrong with what was asked, until dismissed. -->
+        <Border Grid.Row="1" Name="NoticeBar" Classes="card" Margin="12,0,12,12"
+                IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Name="NoticeText" Text="{Binding Notice}" VerticalAlignment="Center" Classes="error" />
+                <Button Grid.Column="1" Classes="icon" Command="{Binding DismissNoticeCommand}" AutomationProperties.Name="Dismiss">
+                    <PathIcon Data="{StaticResource IconClose}" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- The question being asked, over everything (Android has no dialog windows). -->
+        <Grid Grid.RowSpan="2" Name="ConfirmationOverlay" Background="{DynamicResource ScrimBrush}"
+              IsVisible="{Binding Confirmation, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Classes="card" MaxWidth="440" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    DataContext="{Binding Confirmation}" x:DataType="vm:ConfirmationViewModel">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="{Binding Title}" />
+                    <TextBlock Classes="caption" Text="{Binding Message}" />
+                    <CheckBox Content="{Binding Option}" IsChecked="{Binding OptionChecked}" IsVisible="{Binding HasOption}"
+                              Name="ConfirmationOption" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+                        <Button Name="ConfirmButton" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" Classes="accent" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

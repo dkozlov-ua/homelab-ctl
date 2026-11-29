@@ -1,0 +1,3 @@
+[submodule "external/ups-tools"]
+	path = external/ups-tools
+	url = https://github.com/dkozlov-ua/ups-tools.git

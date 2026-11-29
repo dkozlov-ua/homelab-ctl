@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The app, for both heads (src/HomelabCtl.Desktop on Windows, src/HomelabCtl.Android): its view models, its views
+    (Avalonia, Fluent 2 theme) and the UPS Tools mesh, which it reads as a member that only listens (UpsMesh).
+    Tested headless in tests/HomelabCtl.App.Tests.
+  -->
+  <PropertyGroup>
+    <RootNamespace>HomelabCtl.App</RootNamespace>
+    <IsTrimmable>true</IsTrimmable>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HomelabCtl.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HomelabCtl.Core\HomelabCtl.Core.csproj" />
+    <!-- The UPS Tools mesh's protocol, as UPS Tools has it (the submodule): a member reads what the others share. -->
+    <ProjectReference Include="..\..\external\ups-tools\src\UpsTools.Core\UpsTools.Core.csproj" SetTargetFramework="TargetFramework=net10.0" />
+  </ItemGroup>
+
+</Project>

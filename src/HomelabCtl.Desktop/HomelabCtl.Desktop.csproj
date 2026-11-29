@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows app: HomelabCtl.exe, the app (src/HomelabCtl.App) in a window. package.ps1 builds its setup. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>HomelabCtl.Desktop</RootNamespace>
+    <AssemblyName>HomelabCtl</AssemblyName>
+    <ApplicationIcon>..\HomelabCtl.App\Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HomelabCtl.App\HomelabCtl.App.csproj" />
+  </ItemGroup>
+
+</Project>

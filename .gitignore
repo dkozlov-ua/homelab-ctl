@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+TestResults/
+
+# package*.ps1's output: the setups, the NAS bundle and the APK (see RELEASE.md)
+Releases/
+# package-agent.ps1's download cache: Alpine's musl runtime for the NAS agent
+.cache/

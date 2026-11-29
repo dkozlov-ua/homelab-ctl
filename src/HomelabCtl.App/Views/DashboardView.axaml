@@ -1,0 +1,182 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HomelabCtl.App.ViewModels"
+             xmlns:views="using:HomelabCtl.App.Views"
+             x:Class="HomelabCtl.App.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+    <UserControl.DataTemplates>
+        <!-- A bar with its label and value: CPU, memory, a volume. -->
+        <DataTemplate DataType="vm:MeterViewModel">
+            <StackPanel>
+                <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Classes="caption" Text="{Binding Name}" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Text}" HorizontalAlignment="Right" TextAlignment="Right" />
+                </Grid>
+                <ProgressBar Classes="meter" Value="{Binding Percent}" views:Toned.Tone="{Binding Tone}" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="6,8,6,0">
+            <TextBlock Classes="page" Text="Dashboard" />
+            <ToggleButton Grid.Column="1" Name="EditButton" IsChecked="{Binding IsEditing}" VerticalAlignment="Center"
+                          AutomationProperties.Name="Edit dashboard" ToolTip.Tip="Add, remove and move widgets">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" IsVisible="{Binding !IsEditing}" />
+                    <PathIcon Data="{StaticResource IconDone}" Width="14" Height="14" IsVisible="{Binding IsEditing}" />
+                    <TextBlock Text="Edit" IsVisible="{Binding !IsEditing}" />
+                    <TextBlock Text="Done" IsVisible="{Binding IsEditing}" />
+                </StackPanel>
+            </ToggleButton>
+        </Grid>
+
+        <!-- Adding a widget, while editing. -->
+        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsEditing}">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="title" Text="Add a widget" />
+                <WrapPanel>
+                    <ComboBox Name="KindPicker" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" MinWidth="170" Margin="0,0,8,8"
+                              AutomationProperties.Name="Widget kind">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="vm:WidgetChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ComboBox Name="TargetPicker" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" MinWidth="200" Margin="0,0,8,8"
+                              AutomationProperties.Name="Widget target">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="vm:TargetChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Name="AddButton" Content="Add" Command="{Binding AddCommand}" Classes="accent" Margin="0,0,8,8" />
+                </WrapPanel>
+                <TextBlock Classes="detail" Text="{Binding TargetsHint}" IsVisible="{Binding TargetsHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Classes="detail" Text="Drag a widget by its handle, or use its arrows, to move it." />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" Name="Scroller">
+            <Grid>
+                <TextBlock Classes="caption" Margin="12" IsVisible="{Binding IsEmpty}"
+                           Text="No widgets yet. Add your devices on the Devices tab: each one comes with a status and a controls widget. Edit adds more, e.g. a UPS." />
+                <ItemsControl Name="WidgetList" ItemsSource="{Binding Widgets}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Name="WidgetPanel" ItemWidth="340" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:WidgetViewModel">
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <!-- The edit bar: the handle to drag by, earlier, later, remove. -->
+                                    <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding Dashboard.IsEditing}" Margin="0,0,0,8">
+                                        <Border Classes="handle" Background="Transparent" Padding="4" Cursor="SizeAll"
+                                                ToolTip.Tip="Drag to move" AutomationProperties.Name="Drag handle">
+                                            <PathIcon Data="{StaticResource IconHandle}" Width="16" Height="16" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Classes="detail" Text="{Binding KindText}" VerticalAlignment="Center" Margin="8,0" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                            <Button Classes="icon" Command="{Binding MoveUpCommand}" AutomationProperties.Name="Move earlier" ToolTip.Tip="Move earlier">
+                                                <PathIcon Data="{StaticResource IconUp}" />
+                                            </Button>
+                                            <Button Classes="icon" Command="{Binding MoveDownCommand}" AutomationProperties.Name="Move later" ToolTip.Tip="Move later">
+                                                <PathIcon Data="{StaticResource IconDown}" />
+                                            </Button>
+                                            <Button Classes="icon" Command="{Binding RemoveCommand}" AutomationProperties.Name="Remove widget" ToolTip.Tip="Remove">
+                                                <PathIcon Data="{StaticResource IconClose}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ContentControl Content="{Binding}">
+                                        <ContentControl.DataTemplates>
+                                            <!-- Monitoring: whether it is on, and its vitals. -->
+                                            <DataTemplate DataType="vm:DeviceStatusWidget">
+                                                <StackPanel Spacing="2">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <PathIcon Classes="kind" Data="{StaticResource IconPc}" IsVisible="{Binding !Device.IsNas}" />
+                                                        <PathIcon Classes="kind" Data="{StaticResource IconNas}" IsVisible="{Binding Device.IsNas}" />
+                                                        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Device.Name}" />
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                                            <Ellipse Classes="dot" views:Toned.Tone="{Binding Device.StateTone}" />
+                                                            <TextBlock Classes="caption" Text="{Binding Device.StateText}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Classes="detail" Text="{Binding Device.Detail}" />
+                                                    <StackPanel IsVisible="{Binding Device.IsOn}" Margin="0,8,0,0">
+                                                        <ContentControl Content="{Binding Device.Cpu}" IsVisible="{Binding Device.HasCpu}" />
+                                                        <ContentControl Content="{Binding Device.Memory}" IsVisible="{Binding Device.HasMemory}" />
+                                                        <ItemsControl ItemsSource="{Binding Device.Volumes}" />
+                                                        <TextBlock Classes="detail" Text="{Binding Device.Temperatures}" IsVisible="{Binding Device.HasTemperatures}" />
+                                                        <TextBlock Classes="detail" Text="{Binding Device.Fans}" IsVisible="{Binding Device.HasFans}" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="error" Text="{Binding Device.Error}" IsVisible="{Binding Device.HasError}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+
+                                            <!-- Control: wake it, turn it off. -->
+                                            <DataTemplate DataType="vm:DeviceControlsWidget">
+                                                <StackPanel Spacing="2">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <PathIcon Classes="kind" Data="{StaticResource IconPower}" />
+                                                        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Device.Name}" />
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                                            <Ellipse Classes="dot" views:Toned.Tone="{Binding Device.StateTone}" />
+                                                            <TextBlock Classes="caption" Text="{Binding Device.StateText}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Classes="detail" Text="{Binding Device.Detail}" />
+                                                    <WrapPanel Margin="0,8,0,0">
+                                                        <Button Content="Wake up" Command="{Binding Device.WakeCommand}" IsVisible="{Binding !Device.IsOn}"
+                                                                Classes="accent" Margin="0,0,8,8" />
+                                                        <ItemsControl ItemsSource="{Binding Device.PowerButtons}" IsVisible="{Binding Device.IsOn}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="vm:PowerButtonViewModel">
+                                                                    <Button Content="{Binding Label}" Command="{Binding Command}" Margin="0,0,8,8" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </WrapPanel>
+                                                    <TextBlock Classes="error" Text="{Binding Device.Error}" IsVisible="{Binding Device.HasError}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+
+                                            <!-- Monitoring: a UPS of the UPS Tools mesh. -->
+                                            <DataTemplate DataType="vm:UpsWidget">
+                                                <StackPanel Spacing="2">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <PathIcon Classes="kind" Data="{StaticResource IconUps}" />
+                                                        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Ups.Title}" />
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                                            <Ellipse Classes="dot" views:Toned.Tone="{Binding Ups.StateTone}" />
+                                                            <TextBlock Classes="caption" Text="{Binding Ups.StateText}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <StackPanel IsVisible="{Binding Ups.HasReading}" Margin="0,4,0,0">
+                                                        <TextBlock Classes="value" Text="{Binding Ups.BatteryText}" views:Toned.Tone="{Binding Ups.BatteryTone}" />
+                                                        <ProgressBar Classes="meter" Value="{Binding Ups.BatteryPercent}" views:Toned.Tone="{Binding Ups.BatteryTone}" />
+                                                        <TextBlock Classes="caption" Text="{Binding Ups.Detail}" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="detail" Text="{Binding Ups.Source}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ContentControl.DataTemplates>
+                                    </ContentControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

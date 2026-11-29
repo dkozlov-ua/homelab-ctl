@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The agent: runs on each device the apps control, reads its vitals and turns it off on request. One build for
+    Windows (a service, installed by its own setup: installer\HomelabCtl.Agent.iss) and one for the QNAP NAS
+    (linux-musl-arm64, with its own C runtime, started by autorun.sh: agent\qnap). See README.md → Agent.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HomelabCtl.Agent</RootNamespace>
+    <AssemblyName>HomelabCtl.Agent</AssemblyName>
+    <!-- The NAS has no ICU: the agent's texts don't need culture data. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- LibraryImport (the Windows calls) generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HomelabCtl.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Windows only (the service); on Linux nothing calls it. -->
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HomelabCtl.Core\HomelabCtl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

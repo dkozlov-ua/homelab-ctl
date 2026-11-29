@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HomelabCtl.App.ViewModels"
+             xmlns:views="using:HomelabCtl.App.Views"
+             x:Class="HomelabCtl.App.Views.DevicesView"
+             x:DataType="vm:DevicesViewModel">
+    <ScrollViewer>
+        <StackPanel Margin="0,8,0,12">
+            <TextBlock Classes="page" Text="Devices" />
+
+            <Border Classes="card" IsVisible="{Binding !HasCode}">
+                <TextBlock Classes="caption"
+                           Text="Set the homelab code in Settings first: the app finds the agents on your network with it." />
+            </Border>
+
+            <TextBlock Classes="title" Text="Registered" Margin="6,8,6,0" IsVisible="{Binding HasRegistered}" />
+            <ItemsControl Name="RegisteredList" ItemsSource="{Binding Registered}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:DeviceRowViewModel">
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                <TextBox Text="{Binding EditedName}" MinWidth="180" MaxWidth="320" HorizontalAlignment="Left"
+                                         AutomationProperties.Name="Device name">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding RenameCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Content="Rename" Command="{Binding RenameCommand}" />
+                                    <Button Content="Forget" Command="{Binding ForgetCommand}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Ellipse Classes="dot" views:Toned.Tone="{Binding Device.StateTone}" />
+                                    <TextBlock Classes="caption" Text="{Binding Device.StateText}" Margin="0,0,8,0" />
+                                    <TextBlock Classes="caption" Text="{Binding Device.KindText}" Margin="0,0,8,0" />
+                                    <TextBlock Classes="caption" Text="{Binding Device.Os}" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="detail" Margin="0,4,0,0">
+                                    <Run Text="{Binding Device.AddressText}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding Device.MacText}" />
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Classes="title" Text="Heard on the network" Margin="6,12,6,0" IsVisible="{Binding HasCode}" />
+            <TextBlock Classes="detail" Margin="6,2,6,0" IsVisible="{Binding HasCode}"
+                       Text="The agents with this app's homelab code that aren't registered yet. Install the agent on a device to see it here." />
+            <ItemsControl Name="HeardList" ItemsSource="{Binding Heard}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:HeardAgentViewModel">
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Classes="title" Text="{Binding Title}" />
+                                    <TextBlock Classes="detail" Text="{Binding Detail}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Add" Command="{Binding AddCommand}" Classes="accent" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="error" Margin="6,6,6,0" Text="{Binding Foreign}" IsVisible="{Binding HasForeign}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
