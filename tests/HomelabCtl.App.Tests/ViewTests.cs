@@ -59,6 +59,19 @@ public sealed class AppTests
     }
 
     [AvaloniaFact]
+    public async Task Closing_stops_the_controller_and_the_UPS_mesh_at_once_though_they_were_started_on_the_UI_thread()
+    {
+        // A device polled and a UPS read through the mesh, all started here, on the UI thread, as the app starts them.
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        await ScreenshotTests.UntilAsync(() => scene.ViewModel.Dashboard.Sections.SelectMany(s => s.Widgets).OfType<UpsBatteryWidget>().Single().Ups.HasReading);
+
+        // The UI thread waits for them (as when the window closes): they don't wait for it.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(App.Stop(scene.ViewModel));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"stopping took {clock.Elapsed}");
+    }
+
+    [AvaloniaFact]
     public async Task On_android_the_activity_asks_for_the_view_and_its_clipboard_is_the_views()
     {
         var app = (App)Application.Current!;

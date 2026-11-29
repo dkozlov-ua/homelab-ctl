@@ -45,7 +45,7 @@ public partial class App : Application
         {
             _window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = _window;
-            desktop.ShutdownRequested += (_, _) => viewModel.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
+            desktop.ShutdownRequested += (_, _) => Stop(viewModel);
         }
         else if (lifetime is IActivityApplicationLifetime activity)
         {
@@ -54,6 +54,14 @@ public partial class App : Application
 
         _ = viewModel.StartAsync();
     }
+
+    /// <summary>
+    /// Stops the controller and the UPS mesh as the app closes, waiting up to 5 s (false: they took longer). It is
+    /// called on the UI thread, which waits for it, so they stop on the thread pool: each await of theirs would
+    /// otherwise wait for the UI thread, until the 5 s ran out. Windows' setup gives up on an app that takes as long to
+    /// close, and an update rolls back.
+    /// </summary>
+    internal static bool Stop(MainViewModel viewModel) => Task.Run(() => viewModel.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
 
     /// <summary>The view models over a controller for this device.</summary>
     internal static MainViewModel Create(IPlatform platform, IClipboardText clipboard, Action<Action> post)

@@ -86,13 +86,14 @@ public sealed class MulticastTransport : IDatagramTransport
         }
     }
 
-    public event Action<byte[], IPAddress>? Received;
+    // Never null: a datagram can come in before anyone listens (the loop runs on its own), and is then dropped.
+    public event Action<byte[], IPAddress>? Received = (_, _) => { };
 
     public void Start()
     {
         _socket.Bind(new IPEndPoint(_bind, _port));
         JoinNetworks();
-        _ = ReceiveLoopAsync();
+        _ = Task.Run(ReceiveLoopAsync); // on the thread pool, not the thread that joined (the UI thread, in the apps)
     }
 
     private void JoinNetworks()
@@ -153,7 +154,7 @@ public sealed class MulticastTransport : IDatagramTransport
             try
             {
                 var result = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, any, _stop.Token);
-                Received?.Invoke(buffer[..result.ReceivedBytes], ((IPEndPoint)result.RemoteEndPoint).Address);
+                Received!.Invoke(buffer[..result.ReceivedBytes], ((IPEndPoint)result.RemoteEndPoint).Address);
             }
             catch (Exception) when (_stop.IsCancellationRequested)
             {

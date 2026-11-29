@@ -187,7 +187,10 @@ public sealed class UpsMesh : IAsyncDisposable
             _ = StopReadingAsync();
             var stop = new CancellationTokenSource();
             _stop = stop;
-            _reading = ReadLoopAsync(mesh._connect(address, port, Key, pc), stop.Token);
+            var connection = mesh._connect(address, port, Key, pc);
+            // On the thread pool, not the thread that heard the UPS (the UI thread, if the mesh's transport was started
+            // there): its awaits then never wait for that thread, which may be waiting for it to stop.
+            _reading = Task.Run(() => ReadLoopAsync(connection, stop.Token));
         }
 
         private async Task ReadLoopAsync(IUpsConnection connection, CancellationToken stop)

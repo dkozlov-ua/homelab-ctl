@@ -108,7 +108,11 @@ public sealed class DeviceMonitor : IAsyncDisposable
     /// <summary>The snapshot changed; raised on a background thread.</summary>
     public event Action<DeviceSnapshot>? Changed;
 
-    public void Start() => _loop ??= LoopAsync();
+    /// <summary>
+    /// Starts polling, on the thread pool whatever thread starts it (the UI thread, in the apps): its awaits then never
+    /// wait for that thread, which may be waiting for it to stop.
+    /// </summary>
+    public void Start() => _loop ??= Task.Run(LoopAsync);
 
     /// <summary>Reads it now rather than at the next period (e.g. it was just heard on the network).</summary>
     public void Poke()
