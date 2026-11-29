@@ -49,6 +49,11 @@
             <StreamGeometry x:Key="IconClose">M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z</StreamGeometry>
             <StreamGeometry x:Key="IconUp">M12,8 L18,14 L16.6,15.4 L12,10.8 L7.4,15.4 L6,14 Z</StreamGeometry>
             <StreamGeometry x:Key="IconDown">M12,16 L6,10 L7.4,8.6 L12,13.2 L16.6,8.6 L18,10 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconLeft">M8,12 L14,6 L15.4,7.4 L10.8,12 L15.4,16.6 L14,18 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconRight">M16,12 L10,18 L8.6,16.6 L13.2,12 L8.6,7.4 L10,6 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconPlus">M11,5 H13 V11 H19 V13 H13 V19 H11 V13 H5 V11 H11 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconMinus">M5,11 H19 V13 H5 Z</StreamGeometry>
+            <StreamGeometry x:Key="IconGrip">M20,8 V10 L10,20 H8 Z M20,14 V16 L16,20 H14 Z</StreamGeometry>
         </ResourceDictionary>
     </Application.Resources>
 
@@ -62,6 +67,44 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16,14" />
             <Setter Property="Margin" Value="6" />
+        </Style>
+        <!-- A widget: a card in its cells of the grid; picked, a gap, being dragged. -->
+        <Style Selector="Border.tile">
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.tile.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Padding" Value="11,9" />
+        </Style>
+        <Style Selector="Border.tile.spacer">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.tile.spacer.editing">
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+        </Style>
+        <Style Selector="Border.tile.spacer.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.handle, Border.grip">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style Selector="Border.grip">
+            <Setter Property="Margin" Value="0,0,-8,-6" />
+        </Style>
+        <Style Selector="Border.handle">
+            <Setter Property="Margin" Value="0,-6,-8,0" />
+        </Style>
+        <Style Selector="Border.placeholder">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,20" />
         </Style>
         <Style Selector="Border.card.dragging">
             <Setter Property="Opacity" Value="0.6" />
@@ -93,6 +136,21 @@
             <Setter Property="FontSize" Value="26" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style Selector="Border.tile TextBlock.value">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+        </Style>
+        <!-- One line, cut short: a widget's cells don't grow. -->
+        <Style Selector="TextBlock.one">
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <!-- A group's heading. -->
+        <Style Selector="TextBlock.group">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
         <Style Selector="TextBlock.error">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource BadBrush}" />
@@ -108,6 +166,9 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="Fill" Value="{DynamicResource NeutralBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.end">
+            <Setter Property="Margin" Value="6,0,0,0" />
         </Style>
         <Style Selector="Ellipse.dot.good"><Setter Property="Fill" Value="{DynamicResource GoodBrush}" /></Style>
         <Style Selector="Ellipse.dot.warning"><Setter Property="Fill" Value="{DynamicResource WarningBrush}" /></Style>
@@ -138,6 +199,10 @@
             <Setter Property="MinWidth" Value="32" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="Margin" Value="2,0,0,0" />
+        </Style>
+        <Style Selector="Button.icon.flat">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
         <Style Selector="Button.icon PathIcon">
             <Setter Property="Width" Value="14" />

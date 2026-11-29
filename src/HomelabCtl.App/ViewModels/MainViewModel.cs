@@ -56,14 +56,14 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _ups = ups;
         _post = post;
         SyncDevices();
-        Dashboard = new DashboardViewModel(homelab, Device, Ups, UpsChoices);
+        Dashboard = new DashboardViewModel(homelab, Device, Ups, UpsChoices, ConfirmAsync);
         Devices = new DevicesViewModel(homelab, Device, ForgetAsync);
         Settings = new SettingsViewModel(homelab, ups, clipboard, ConfirmAsync);
         DismissNoticeCommand = new Command(() => Notice = null);
 
         homelab.SettingsChanged += OnSettingsChanged;
         homelab.AgentsChanged += () => _post(Devices.Sync);
-        homelab.DeviceChanged += (id, snapshot) => _post(() => _devices.GetValueOrDefault(id)?.Update(snapshot));
+        homelab.DeviceChanged += (id, snapshot) => _post(() => OnDeviceChanged(id, snapshot));
         ups.Changed += () => _post(OnUpsChanged);
     }
 
@@ -132,7 +132,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             else ups.NotHeard();
         }
         Settings.SyncUps();
-        if (Dashboard.IsEditing) Dashboard.RefreshTargets();
+        if (Dashboard.IsEditing) Dashboard.RefreshSources();
+        Dashboard.RefreshHeadings();
+    }
+
+    /// <summary>What a device's monitor read: its view model shows it, and the names of what it reports are kept.</summary>
+    internal void OnDeviceChanged(string id, DeviceSnapshot snapshot)
+    {
+        // A reading that comes after its device was forgotten has nobody to go to.
+        if (!_devices.TryGetValue(id, out var device)) return;
+        device.Update(snapshot);
+        Dashboard.RefreshHeadings();
+        // (Off, a device's last vitals are the ones it had: the same names again change nothing.)
+        if (snapshot.Vitals is { } vitals) _homelab.NoteSensors(id, vitals);
     }
 
     /// <summary>A view model for each registered device, with what its monitor last read.</summary>

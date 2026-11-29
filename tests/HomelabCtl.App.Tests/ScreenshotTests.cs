@@ -37,7 +37,7 @@ public sealed class ScreenshotTests
         };
         await scene.RegisterAsync(nas);
 
-        // A PC that is off: registered earlier (here: its settings pasted), not heard since.
+        // A PC that is off: registered earlier (here: its settings pasted, with the widgets of before 0.2), not heard since.
         var settings = scene.Homelab.Settings;
         scene.Homelab.Import(SettingsStore.Export(settings with
         {
@@ -52,7 +52,8 @@ public sealed class ScreenshotTests
         await scene.ViewModel.Settings.ApplyUpsCodeCommand.ExecuteAsync();
         scene.ShareUps(Scene.Status(grid: false, battery: 64, load: 180));
         await UntilAsync(() => scene.Ups.Find(SharingHub.KeyOf(Scene.DeskUps))?.Status is not null);
-        scene.Homelab.AddWidget(WidgetKind.Ups, SharingHub.KeyOf(Scene.DeskUps), "Desk");
+        var ups = scene.Homelab.AddGroup("UPS");
+        foreach (var widget in Dashboard.UpsWidgets(SharingHub.KeyOf(Scene.DeskUps), "Desk", () => "")) scene.Homelab.AddWidget(widget, ups.Id);
         scene.Agent("new", "MEDIA-PC", DeviceKind.Pc);
         Dispatcher.UIThread.RunJobs();
         return scene;
@@ -89,8 +90,13 @@ public sealed class ScreenshotTests
         var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 860 };
         window.Show();
         Assert.True(File.Exists(Capture(window, "dashboard")));
+        window.Height = 1500; // all of it, unscrolled
+        Assert.True(File.Exists(Capture(window, "dashboard-full")));
+        window.Height = 860;
 
         scene.ViewModel.Dashboard.IsEditing = true;
+        scene.ViewModel.Dashboard.Select(scene.ViewModel.Dashboard.Sections[0].Widgets[1]);
+        scene.ViewModel.Dashboard.SubtitleShown = false; // its second line hidden
         Assert.True(File.Exists(Capture(window, "dashboard-editing")));
         scene.ViewModel.Dashboard.IsEditing = false;
 
@@ -100,7 +106,7 @@ public sealed class ScreenshotTests
         Assert.True(File.Exists(Capture(window, "settings")));
 
         scene.ViewModel.SelectedTab = 0;
-        var confirm = scene.Device("nas").PowerButtons[0].Command.ExecuteAsync();
+        var confirm = scene.Device("nas").Button(PowerAction.Shutdown).Command.ExecuteAsync();
         Assert.True(File.Exists(Capture(window, "confirmation")));
         scene.ViewModel.Confirmation!.CancelCommand.Execute(null);
         await confirm;

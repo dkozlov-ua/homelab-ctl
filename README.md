@@ -7,20 +7,26 @@ widgets that shows whether each device is on and how it is doing (CPU, memory, v
 off, restarts it, puts it to sleep, or wakes it up with Wake-on-LAN, and shows the UPSes that
 [UPS Tools](https://github.com/dkozlov-ua/ups-tools) watches.
 
-- **Dashboard**: widgets in as many columns as fit (one on a phone). Monitoring and control are **separate widgets**,
-  so each goes where it is needed: e.g. the NAS's status on top, the controls of every device in a row below.
-  - **Device status**: on or off, uptime, CPU and memory with bars, each volume and how full it is (amber past 80 %,
-    red past 90 %), temperatures and fans where the device reports them. Off: when it was last seen.
-  - **Device controls**: *Wake up* while it is off; *Shut down*, *Restart*, *Sleep*, *Hibernate* while it is on, as
-    the device can (a NAS: shut down and restart). Each asks first; on a PC, *Close apps even with unsaved work* keeps
-    an app nobody is there to answer from holding the shutdown up. The widget follows what happens: *Waking up…* until
-    the agent answers (up to 5 minutes), *Shutting down…* until it stops, *Restarting…* until it is back.
-  - **UPS**: a UPS of the UPS Tools mesh: on grid or on battery, the charge, the load, the time left on battery, and
-    the PC it is read through.
-  - **Edit** adds a widget (its kind, then its device or UPS), removes one, and moves one: by its arrows, or by
-    dragging it by its handle (mouse, pen or finger). Every change is saved at once.
-- **Devices**: the agents heard on the network show up on their own (**Add** registers one, with a status and a
-  controls widget); rename or forget a registered device. A device keeps its MAC address and last address while it is
+- **Dashboard**: a grid of small widgets, **one for each value or button** of a device or a UPS, in **groups** (a
+  heading each, collapsible) or in none. As many columns as fit (two on a phone held upright); a widget takes 1–4
+  columns and 1–3 rows.
+  - **A device's**: its *state* (on or off, OS and uptime; off: when it was last seen), *CPU*, *Memory*, each
+    *volume* (amber past 80 %, red past 90 %), each *temperature* and each *fan* it reports; and its buttons, one
+    widget each: *Wake up*, *Shut down*, *Restart*, *Sleep*, *Hibernate*, as the device can (a NAS: shut down and
+    restart). Each asks first; on a PC, *Close apps even with unsaved work* keeps an app nobody is there to answer
+    from holding the shutdown up. The widgets follow what happens: *Waking up…* until the agent answers (up to 5
+    minutes), *Shutting down…* until it stops, *Restarting…* until it is back.
+  - **A UPS's** (of the UPS Tools mesh): its *state* (on grid or on battery, and the PC it is read through), its
+    *battery*, its *load* and the time left on battery.
+  - **Spacers**: empty widgets, to line the others up.
+  - **Edit** adds a widget (whose: a device, a UPS or a spacer; which; into which group) or a group. A tap picks a
+    widget to move (its arrows, or into another group), resize or remove; or drag it by its handle to move it (onto a
+    group's heading: into that group), and by its corner to resize it (mouse, pen or finger). A picked widget's title
+    and second line can be given text of their own, or hidden (the status dot stays). A group is renamed,
+    moved and removed (with its widgets) from its heading. Every change is saved at once.
+- **Devices**: the agents heard on the network show up on their own (**Add** registers one, with a group of its
+  widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures and fans join them once it
+  has been read); rename or forget a registered device. A device keeps its MAC address and last address while it is
   off, for Wake-on-LAN. Agents that have another homelab code are named, so that their code can be fixed.
 - **UPS Tools**: with the sharing code of your UPS Tools PCs, the app reads their UPSes as they share them with each
   other, as a member of their mesh that **only listens**: it never connects to a UPS over Bluetooth, never announces

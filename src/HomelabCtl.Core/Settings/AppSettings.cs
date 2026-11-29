@@ -11,6 +11,7 @@ namespace HomelabCtl.Settings;
 /// <param name="Mac">For Wake-on-LAN: the MAC address of the card the agent was heard through.</param>
 /// <param name="Address">Where the agent was last heard: where to look when it isn't heard now, and where the wake-up packet's broadcast goes.</param>
 /// <param name="Actions">What the device can do, as its agent last said.</param>
+/// <param name="Sensors">Its volumes, temperatures and fans, as it last reported them; null until it has been read.</param>
 public sealed record DeviceSettings(
     string Id,
     string Name,
@@ -20,27 +21,22 @@ public sealed record DeviceSettings(
     int? PrefixLength = null,
     int Port = AgentServer.DefaultPort,
     string? Os = null,
-    IReadOnlyList<PowerAction>? Actions = null)
+    IReadOnlyList<PowerAction>? Actions = null,
+    SensorNames? Sensors = null)
 {
     public IReadOnlyList<PowerAction> PowerActions => Actions ?? [];
 }
 
-public enum WidgetKind
+/// <summary>The names of what a device reports: its volumes, temperatures and fans (e.g. "Volume 1", "CPU", "Fan").</summary>
+public sealed record SensorNames(IReadOnlyList<string> Volumes, IReadOnlyList<string> Temperatures, IReadOnlyList<string> Fans)
 {
-    /// <summary>Monitoring: whether the device is on, its uptime, CPU, memory, volumes, temperatures.</summary>
-    DeviceStatus,
+    public static SensorNames Of(Vitals vitals) =>
+        new([.. vitals.Volumes.Select(v => v.Name)], [.. vitals.Temperatures.Select(t => t.Name)], [.. vitals.Fans.Select(f => f.Name)]);
 
-    /// <summary>Control: wake it, shut it down, restart it, put it to sleep.</summary>
-    DeviceControls,
-
-    /// <summary>Monitoring: a UPS of the UPS Tools mesh (grid, battery, load, time left).</summary>
-    Ups,
+    /// <summary>The same names, in the same order.</summary>
+    public bool Matches(SensorNames? other) =>
+        other is not null && Volumes.SequenceEqual(other.Volumes) && Temperatures.SequenceEqual(other.Temperatures) && Fans.SequenceEqual(other.Fans);
 }
-
-/// <summary>A widget on the dashboard.</summary>
-/// <param name="Target">The device (<see cref="DeviceSettings.Id"/>) or the UPS (its key in the UPS Tools mesh, e.g. "bluetti-ble/AA:BB:…").</param>
-/// <param name="Title">For a UPS: what the mesh called it when the widget was added, shown while it isn't heard.</param>
-public sealed record WidgetSettings(string Id, WidgetKind Kind, string Target, string? Title = null);
 
 /// <summary>The app's settings, saved in settings.json (<see cref="SettingsStore"/>).</summary>
 public sealed record AppSettings
@@ -59,7 +55,7 @@ public sealed record AppSettings
 
     public IReadOnlyList<DeviceSettings> Devices { get; init; } = [];
 
-    /// <summary>The dashboard, in its order.</summary>
+    /// <summary>The dashboard, in its order: widgets and groups of them (<see cref="Dashboard"/>).</summary>
     public IReadOnlyList<WidgetSettings> Widgets { get; init; } = [];
 }
 
@@ -118,20 +114,19 @@ public sealed class SettingsStore(string folder)
         return Sanitize(settings);
     }
 
-    /// <summary>What was read, made consistent: a bad code dropped, the period within bounds, no widget of a device that isn't registered.</summary>
+    /// <summary>What was read, made consistent: a bad code dropped, the period within bounds, the dashboard's widgets too (<see cref="Dashboard.Sanitize"/>).</summary>
     internal static AppSettings Sanitize(AppSettings settings)
     {
-        var devices = (settings.Devices ?? []).Where(d => d is { Id: not null, Name: not null }).DistinctBy(d => d.Id).ToList();
-        var ids = devices.Select(d => d.Id).ToHashSet();
+        var devices = (settings.Devices ?? []).Where(d => d is { Id: not null, Name: not null }).DistinctBy(d => d.Id)
+            .Select(d => d.Sensors is null or { Volumes: not null, Temperatures: not null, Fans: not null } ? d : d with { Sensors = null })
+            .ToList();
         return settings with
         {
             HomelabCode = Net.HomelabCode.Format(settings.HomelabCode),
             UpsSharingCode = Net.HomelabCode.Format(settings.UpsSharingCode),
             PollSeconds = Math.Clamp(settings.PollSeconds, AppSettings.MinPollSeconds, AppSettings.MaxPollSeconds),
             Devices = devices,
-            Widgets = [.. (settings.Widgets ?? [])
-                .Where(w => w is { Id: not null, Target: not null } && (w.Kind == WidgetKind.Ups || ids.Contains(w.Target)))
-                .DistinctBy(w => w.Id)],
+            Widgets = Dashboard.Sanitize(settings.Widgets, devices),
         };
     }
 }

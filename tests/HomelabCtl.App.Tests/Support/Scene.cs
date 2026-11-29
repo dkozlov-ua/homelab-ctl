@@ -89,6 +89,7 @@ public sealed class Scene : IAsyncDisposable
     private readonly TempFolder _folder = Sample.Folder();
     private readonly List<AgentServer> _agents = [];
     private SharingServer? _upsServer;
+    private readonly Lock _ui = new();
 
     public Scene(Action<Action>? post = null)
     {
@@ -97,11 +98,19 @@ public sealed class Scene : IAsyncDisposable
             timings: new DeviceMonitor.Timings(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10)));
         Ups = new UpsService(Platform, Log.Add);
         // At once, but one at a time, as the UI thread would run them: the monitors report from their own threads.
-        var ui = new Lock();
         ViewModel = new MainViewModel(Homelab, Ups, Clipboard, post ?? (action =>
         {
-            lock (ui) action();
+            lock (_ui) action();
         }));
+    }
+
+    /// <summary>
+    /// Runs what the test does as the UI thread would: not while what the monitors and the mesh tell is being shown
+    /// (they tell it from their own threads here).
+    /// </summary>
+    public void Ui(Action action)
+    {
+        lock (_ui) action();
     }
 
     public FakePlatform Platform { get; }

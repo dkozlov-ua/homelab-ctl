@@ -363,7 +363,7 @@ public sealed class HomelabTests : IAsyncDisposable
     }
 
     [Fact]
-    public void Adding_a_heard_agent_registers_it_with_two_widgets_and_saves()
+    public void Adding_a_heard_agent_registers_it_with_a_group_of_its_widgets_and_saves()
     {
         _homelab.SetHomelabCode(Sample.Code);
         _homelab.Start();
@@ -378,7 +378,13 @@ public sealed class HomelabTests : IAsyncDisposable
         Assert.Equal("24:5E:BE:61:BE:FB", device.Mac);
         Assert.Equal("192.0.2.236", device.Address);
         Assert.Equal(24, device.PrefixLength);
-        Assert.Equal([WidgetKind.DeviceStatus, WidgetKind.DeviceControls], _homelab.Settings.Widgets.Select(w => w.Kind));
+        var group = Assert.Single(_homelab.Settings.Widgets);
+        Assert.Equal((WidgetKind.Group, "NAS61BEFB"), (group.Kind, group.Title));
+        Assert.Equal([WidgetKind.State, WidgetKind.Cpu, WidgetKind.Memory, WidgetKind.Wake, WidgetKind.Power, WidgetKind.Power],
+            group.Widgets!.Select(w => w.Kind));
+        Assert.Equal([PowerAction.Shutdown, PowerAction.Restart], group.Widgets!.Where(w => w.Kind == WidgetKind.Power).Select(w => w.Action!.Value));
+        Assert.All(group.Widgets!, w => Assert.Equal(device.Id, w.Target));
+        Assert.Equal([2, 1, 1, 1, 1, 1], group.Widgets!.Select(w => w.Width));
         Assert.NotNull(_homelab.Monitor(device.Id));
         Assert.Same(device, _homelab.Device(device.Id));
         Assert.Equal(1, settingsChanges);
@@ -392,7 +398,7 @@ public sealed class HomelabTests : IAsyncDisposable
         var again = _homelab.AddDevice(heard);
         Assert.Equal("Storage", again.Name);
         Assert.Single(_homelab.Settings.Devices);
-        Assert.Equal(2, _homelab.Settings.Widgets.Count);
+        Assert.Single(_homelab.Settings.Widgets);
     }
 
     [Fact]
@@ -471,7 +477,11 @@ public sealed class HomelabTests : IAsyncDisposable
         _homelab.Start();
         var a = _homelab.AddDevice(new(Sample.Info("a", "A"), IPAddress.Loopback, 1, default));
         var b = _homelab.AddDevice(new(Sample.Info("b", "B"), IPAddress.Loopback, 1, default));
-        _homelab.AddWidget(WidgetKind.Ups, "bluetti-ble/AA", "Desk UPS");
+        _homelab.AddWidget(new WidgetSettings("", WidgetKind.UpsState, "bluetti-ble/AA", "Desk UPS"));
+        var mixed = _homelab.AddGroup("Mixed");
+        _homelab.AddWidget(new WidgetSettings("", WidgetKind.Cpu, a.Id), mixed.Id);
+        _homelab.AddWidget(new WidgetSettings("", WidgetKind.Cpu, b.Id), mixed.Id);
+        var empty = _homelab.AddGroup("Empty");
         var changes = 0;
         _homelab.SettingsChanged += () => changes++;
 
@@ -486,34 +496,142 @@ public sealed class HomelabTests : IAsyncDisposable
         _homelab.ForgetDevice("nobody");
         Assert.Equal([b.Id], _homelab.Settings.Devices.Select(d => d.Id));
         Assert.Null(_homelab.Monitor(a.Id));
-        Assert.Equal(3, _homelab.Settings.Widgets.Count); // B's two and the UPS
+        // A's group went, as did its widget in Mixed; B's, the UPS's, Mixed and the empty group stay.
+        Assert.Equal(["B", null, "Mixed", "Empty"], _homelab.Settings.Widgets.Select(w => w.Title == "Desk UPS" ? null : w.Title));
+        Assert.Equal([b.Id], _homelab.Settings.Widgets[2].Widgets!.Select(w => w.Target));
+        Assert.Equal(empty.Id, _homelab.Settings.Widgets[3].Id);
         Assert.Equal(2, changes);
     }
 
     [Fact]
-    public void The_dashboard_adds_removes_and_moves_widgets()
+    public void The_dashboard_adds_groups_and_widgets_and_moves_resizes_and_removes_them()
     {
         var device = _homelab.AddDevice(new(Sample.Info(), IPAddress.Loopback, 1, default));
-        var ups = _homelab.AddWidget(WidgetKind.Ups, "bluetti-ble/AA", "Desk UPS");
-        var extra = _homelab.AddWidget(WidgetKind.DeviceStatus, device.Id);
-        Assert.Throws<ArgumentException>(() => _homelab.AddWidget(WidgetKind.DeviceControls, "nobody"));
-        string[] Order() => [.. _homelab.Settings.Widgets.Select(w => w.Id)];
-        var (status, controls) = (Order()[0], Order()[1]);
+        var nas = _homelab.Settings.Widgets[0];
+        var ups = _homelab.AddWidget(new WidgetSettings("", WidgetKind.UpsBattery, "bluetti-ble/AA", "Desk UPS"));
+        var spacer = _homelab.AddWidget(new WidgetSettings("", WidgetKind.Spacer), nas.Id);
+        var extra = _homelab.AddWidget(new WidgetSettings("", WidgetKind.Cpu, device.Id), "no such group");
+        Assert.Throws<ArgumentException>(() => _homelab.AddWidget(new WidgetSettings("", WidgetKind.Wake, "nobody")));
+        Assert.Equal(12, ups.Id.Length);
+        string[] Top() => [.. _homelab.Settings.Widgets.Select(w => w.Id)];
+        string[] Nas() => [.. _homelab.Settings.Widgets.Single(w => w.Id == nas.Id).Widgets!.Select(w => w.Id)];
+        Assert.Equal([nas.Id, ups.Id, extra.Id], Top());
+        Assert.Equal(spacer.Id, Nas()[^1]);
 
-        _homelab.MoveWidget(ups.Id, 0);
-        Assert.Equal([ups.Id, status, controls, extra.Id], Order());
-        _homelab.MoveWidget(ups.Id, 99);
-        Assert.Equal([status, controls, extra.Id, ups.Id], Order());
-        _homelab.MoveWidget(ups.Id, -5);
-        Assert.Equal(ups.Id, Order()[0]);
-        _homelab.MoveWidget(ups.Id, 0); // where it is
-        _homelab.MoveWidget("nobody", 1);
-        Assert.Equal(ups.Id, Order()[0]);
+        // At the top: before, after, clamped; where it is changes nothing.
+        var changes = 0;
+        _homelab.SettingsChanged += () => changes++;
+        _homelab.MoveWidget(ups.Id, null, 0);
+        Assert.Equal([ups.Id, nas.Id, extra.Id], Top());
+        _homelab.MoveWidget(ups.Id, null, 99);
+        Assert.Equal([nas.Id, extra.Id, ups.Id], Top());
+        _homelab.MoveWidget(ups.Id, null, -5);
+        Assert.Equal(ups.Id, Top()[0]);
+        _homelab.MoveWidget(ups.Id, null, 0);
+        _homelab.MoveWidget("nobody", null, 1);
+        _homelab.MoveWidget(spacer.Id, nas.Id, Nas().Length - 1); // where it is, in its group
+        Assert.Equal(3, changes);
 
-        _homelab.RemoveWidget(extra.Id);
+        // Into a group, out of it; a group stays at the top.
+        _homelab.MoveWidget(ups.Id, nas.Id, 1);
+        Assert.Equal(ups.Id, Nas()[1]);
+        Assert.Equal([nas.Id, extra.Id], Top());
+        _homelab.MoveWidget(spacer.Id, null, 1); // just after the group: the same order, but out of it
+        Assert.Equal([nas.Id, spacer.Id, extra.Id], Top());
+        _homelab.MoveWidget(nas.Id, nas.Id, 2);
+        Assert.Equal([spacer.Id, extra.Id, nas.Id], Top());
+
+        // Sizes, within bounds.
+        _homelab.ResizeWidget(extra.Id, 9, 0);
+        Assert.Equal((4, 1), (Dashboard.Find(_homelab.Settings.Widgets, extra.Id)!.Width, Dashboard.Find(_homelab.Settings.Widgets, extra.Id)!.Height));
+        _homelab.ResizeWidget(ups.Id, 2, 3);
+        Assert.Equal((2, 3), (Dashboard.Find(_homelab.Settings.Widgets, ups.Id)!.Width, Dashboard.Find(_homelab.Settings.Widgets, ups.Id)!.Height));
+        changes = 0;
+        _homelab.ResizeWidget(ups.Id, 2, 3);
+        _homelab.ResizeWidget("nobody", 2, 2);
+
+        // Groups: renamed (not to nothing), collapsed; a widget is neither.
+        _homelab.RenameGroup(nas.Id, "  Storage ");
+        _homelab.RenameGroup(nas.Id, "Storage");
+        _homelab.RenameGroup(nas.Id, " ");
+        _homelab.RenameGroup(extra.Id, "Not a group");
+        _homelab.RenameGroup("nobody", "X");
+        _homelab.CollapseGroup(nas.Id, true);
+        _homelab.CollapseGroup(nas.Id, true);
+        _homelab.CollapseGroup(extra.Id, true);
+        _homelab.CollapseGroup("nobody", true);
+        var group = Dashboard.Find(_homelab.Settings.Widgets, nas.Id)!;
+        Assert.Equal(("Storage", true), (group.Title, group.Collapsed));
+        Assert.Equal(2, changes);
+        Assert.Equal("Group", _homelab.AddGroup("  ").Title);
+
+        // Headings: their own text (trimmed; empty: none), or hidden; a group's stay as they are.
+        changes = 0;
+        _homelab.RetitleWidget(extra.Id, " Processor ", false, "", true);
+        var retitled = Dashboard.Find(_homelab.Settings.Widgets, extra.Id)!;
+        Assert.Equal(("Processor", false, null, true), (retitled.TitleText, retitled.HideTitle, retitled.SubtitleText, retitled.HideSubtitle));
+        _homelab.RetitleWidget(extra.Id, "Processor", false, null, true);
+        _homelab.RetitleWidget(nas.Id, "Not a widget", true, null, false);
+        _homelab.RetitleWidget("nobody", "X", false, null, false);
+        Assert.Equal(1, changes);
+        Assert.False(Dashboard.Find(_homelab.Settings.Widgets, nas.Id)!.HideTitle);
+
+        // Removed: a widget, wherever it is; a group, with its widgets.
+        _homelab.RemoveWidget(ups.Id);
         _homelab.RemoveWidget("nobody");
-        Assert.Equal(3, Order().Length);
-        Assert.Equal("Desk UPS", _homelab.Settings.Widgets[0].Title);
+        Assert.Null(Dashboard.Find(_homelab.Settings.Widgets, ups.Id));
+        _homelab.RemoveWidget(nas.Id);
+        Assert.Equal(3, _homelab.Settings.Widgets.Count);
+        Assert.DoesNotContain(_homelab.Settings.Widgets, w => w.Kind == WidgetKind.State);
+    }
+
+    [Fact]
+    public void What_a_device_reports_is_kept_and_the_first_time_gets_its_widgets_after_its_other_stats()
+    {
+        var device = _homelab.AddDevice(new(Sample.Info(), IPAddress.Loopback, 1, default));
+        var vitals = new Vitals
+        {
+            Timestamp = DateTimeOffset.Now,
+            Volumes = [new VolumeUsage("Volume 1", 1, 1)],
+            Temperatures = [new Temperature("CPU", 40)],
+            Fans = [new FanSpeed("Fan", 1000)],
+        };
+        Assert.Null(device.Sensors);
+        _homelab.NoteSensors(device.Id, vitals);
+        var group = _homelab.Settings.Widgets[0].Widgets!;
+        Assert.Equal([WidgetKind.State, WidgetKind.Cpu, WidgetKind.Memory, WidgetKind.Volume, WidgetKind.Temperature, WidgetKind.Fan, WidgetKind.Wake],
+            group.Take(7).Select(w => w.Kind));
+        Assert.Equal(["Volume 1", "CPU", "Fan"], group.Skip(3).Take(3).Select(w => w.Name));
+        Assert.Equal(["Volume 1"], _homelab.Device(device.Id)!.Sensors!.Volumes);
+
+        // The same again: nothing saved. Another volume: kept, no widget by itself.
+        var changes = 0;
+        _homelab.SettingsChanged += () => changes++;
+        _homelab.NoteSensors(device.Id, vitals);
+        _homelab.NoteSensors("nobody", vitals);
+        Assert.Equal(0, changes);
+        _homelab.NoteSensors(device.Id, vitals with { Volumes = [.. vitals.Volumes, new VolumeUsage("Volume 2", 1, 1)] });
+        Assert.Equal(["Volume 1", "Volume 2"], _homelab.Device(device.Id)!.Sensors!.Volumes);
+        Assert.Equal(group.Count, _homelab.Settings.Widgets[0].Widgets!.Count);
+
+        // Kept as the agent says more (a new address), and as it is added again.
+        Assert.NotNull(_homelab.AddDevice(new(Sample.Info(), IPAddress.Loopback, 2, default)).Sensors);
+
+        // A device whose stats were all removed gets no widgets at all.
+        var pc = _homelab.AddDevice(new(Sample.Info("pc", "PC", DeviceKind.Pc), IPAddress.Loopback, 1, default));
+        foreach (var w in _homelab.Settings.Widgets[1].Widgets!.Where(w => w.Kind is WidgetKind.State or WidgetKind.Cpu or WidgetKind.Memory))
+            _homelab.RemoveWidget(w.Id);
+        var before = _homelab.Settings.Widgets[1].Widgets!.Count;
+        _homelab.NoteSensors(pc.Id, vitals);
+        Assert.Equal(before, _homelab.Settings.Widgets[1].Widgets!.Count);
+        Assert.NotNull(_homelab.Device(pc.Id)!.Sensors);
+
+        // One whose memory is in no group: they go after it there.
+        var other = _homelab.AddDevice(new(Sample.Info("other", "OTHER", DeviceKind.Pc), IPAddress.Loopback, 1, default));
+        var memory = _homelab.Settings.Widgets[2].Widgets!.Single(w => w.Kind == WidgetKind.Memory);
+        _homelab.MoveWidget(memory.Id, null, int.MaxValue); // the last of its stats
+        _homelab.NoteSensors(other.Id, vitals);
+        Assert.Equal([memory.Id, "Volume 1", "CPU", "Fan"], _homelab.Settings.Widgets.TakeLast(4).Select(w => w.Name ?? w.Id));
     }
 
     [Fact]
@@ -619,12 +737,108 @@ public sealed class SettingsStoreTests
         Assert.Null(settings.UpsSharingCode);
         Assert.Equal(2, settings.PollSeconds);
         Assert.Equal(["a"], settings.Devices.Select(d => d.Id));
-        Assert.Equal(["1", "3"], settings.Widgets.Select(w => w.Id));
+        Assert.Equal(["1-group", "3-group"], settings.Widgets.Select(w => w.Id));
         Assert.Empty(settings.Devices[0].PowerActions);
 
         var nulls = SettingsStore.Import("""{ "Devices": null, "Widgets": null }""");
+        Assert.Null(nulls.HomelabCode);
         Assert.Empty(nulls.Devices);
         Assert.Empty(nulls.Widgets);
         Assert.Throws<FormatException>(() => SettingsStore.Import("null"));
+    }
+
+    [Fact]
+    public void The_widgets_of_before_0_2_become_groups_of_todays()
+    {
+        var text = """
+            {
+              "Devices": [
+                { "Id": "nas", "Name": "NAS", "Kind": "Nas", "Actions": [ "Shutdown", "Restart" ] },
+                { "Id": "pc", "Name": "PC", "Kind": "Pc" }
+              ],
+              "Widgets": [
+                { "Id": "a", "Kind": "DeviceStatus", "Target": "nas" },
+                { "Id": "b", "Kind": "Ups", "Target": "bluetti-ble/AA", "Title": "Desk" },
+                { "Id": "c", "Kind": "DeviceStatus", "Target": "pc" },
+                { "Id": "d", "Kind": "DeviceControls", "Target": "nas" },
+                { "Id": "e", "Kind": "Ups", "Target": "ecoflow-ble/BB" }
+              ]
+            }
+            """;
+        var widgets = SettingsStore.Import(text).Widgets;
+        Assert.Equal([("a-group", "NAS"), ("b-group", "UPS"), ("c-group", "PC")], widgets.Select(w => (w.Id, w.Title)));
+        Assert.All(widgets, w => Assert.Equal(WidgetKind.Group, w.Kind));
+        Assert.Equal([WidgetKind.State, WidgetKind.Cpu, WidgetKind.Memory, WidgetKind.Wake, WidgetKind.Power, WidgetKind.Power],
+            widgets[0].Widgets!.Select(w => w.Kind));
+        Assert.Equal(["a-1", "a-2", "a-3", "d-1", "d-2", "d-3"], widgets[0].Widgets!.Select(w => w.Id));
+        Assert.Equal([("bluetti-ble/AA", "Desk"), ("bluetti-ble/AA", "Desk"), ("bluetti-ble/AA", "Desk"), ("ecoflow-ble/BB", null), ("ecoflow-ble/BB", null), ("ecoflow-ble/BB", null)],
+            widgets[1].Widgets!.Select(w => (w.Target!, w.Title)));
+        Assert.Equal([WidgetKind.UpsState, WidgetKind.UpsBattery, WidgetKind.UpsLoad], widgets[1].Widgets!.Take(3).Select(w => w.Kind));
+        Assert.Equal(3, widgets[2].Widgets!.Count);
+
+        // Read again, the same: the IDs don't change between starts until saved.
+        Assert.Equal(widgets[0].Widgets!.Select(w => w.Id), SettingsStore.Import(text).Widgets[0].Widgets!.Select(w => w.Id));
+    }
+
+    [Fact]
+    public void Todays_widgets_are_read_back_and_made_consistent()
+    {
+        var text = """
+            {
+              "Devices": [
+                { "Id": "nas", "Name": "NAS", "Kind": "Nas", "Sensors": { "Volumes": [ "Volume 1" ], "Temperatures": [], "Fans": [] } },
+                { "Id": "pc", "Name": "PC", "Kind": "Pc", "Sensors": { "Volumes": null } }
+              ],
+              "Widgets": [
+                { "Id": "g", "Kind": "Group", "Collapsed": true, "Widgets": [
+                    { "Id": "cpu", "Kind": "Cpu", "Target": "nas", "Width": 9, "Height": 0, "TitleText": " Processor ", "SubtitleText": "  ", "HideSubtitle": true },
+                    { "Id": "v", "Kind": "Volume", "Target": "nas", "Name": "Volume 1" },
+                    { "Id": "v-nameless", "Kind": "Volume", "Target": "nas" },
+                    { "Id": "t-nameless", "Kind": "Temperature", "Target": "nas" },
+                    { "Id": "f-nameless", "Kind": "Fan", "Target": "nas" },
+                    { "Id": "p", "Kind": "Power", "Target": "nas", "Action": "Restart" },
+                    { "Id": "p-actionless", "Kind": "Power", "Target": "nas" },
+                    { "Id": "nested", "Kind": "Group", "Widgets": [] },
+                    { "Id": "old", "Kind": "DeviceStatus", "Target": "nas" },
+                    { "Id": "gone", "Kind": "Wake", "Target": "nobody" },
+                    { "Id": "cpu", "Kind": "Memory", "Target": "nas" },
+                    null
+                ] },
+                { "Id": "s", "Kind": "Spacer", "Width": 2, "Widgets": [ { "Id": "x", "Kind": "Spacer" } ] },
+                { "Id": "u", "Kind": "UpsLoad", "Target": "bluetti-ble/AA", "Title": "Desk" },
+                { "Id": "u-targetless", "Kind": "UpsLoad" },
+                { "Id": "g2", "Kind": "Group", "Title": "Named" }
+              ]
+            }
+            """;
+        var settings = SettingsStore.Import(text);
+        Assert.Equal(["Volume 1"], settings.Devices[0].Sensors!.Volumes);
+        Assert.Null(settings.Devices[1].Sensors);
+        var widgets = settings.Widgets;
+        Assert.Equal(["g", "s", "u", "g2"], widgets.Select(w => w.Id));
+        Assert.Equal(("Group", true), (widgets[0].Title, widgets[0].Collapsed));
+        Assert.Equal(["cpu", "v", "p"], widgets[0].Widgets!.Select(w => w.Id));
+        Assert.Equal((4, 1), (widgets[0].Widgets![0].Width, widgets[0].Widgets![0].Height));
+        Assert.Equal(("Processor", null, true), (widgets[0].Widgets![0].TitleText, widgets[0].Widgets![0].SubtitleText, widgets[0].Widgets![0].HideSubtitle));
+        Assert.Equal((2, null), (widgets[1].Width, widgets[1].Widgets));
+        Assert.Equal(("Named", 0), (widgets[3].Title, widgets[3].Widgets!.Count));
+
+        // Written back as read.
+        using var folder = Sample.Folder();
+        var store = new SettingsStore(folder.Path);
+        store.Save(settings);
+        Assert.Equal(PowerAction.Restart, Dashboard.Find(store.Load().Widgets, "p")!.Action);
+        Assert.Equal(widgets[0].Widgets!.Select(w => w.Id), store.Load().Widgets[0].Widgets!.Select(w => w.Id));
+    }
+
+    [Fact]
+    public void Sensor_names_match_only_the_same_names_in_the_same_order()
+    {
+        var names = new SensorNames(["A", "B"], ["T"], ["F"]);
+        Assert.True(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"])));
+        Assert.False(names.Matches(null));
+        Assert.False(names.Matches(new SensorNames(["B", "A"], ["T"], ["F"])));
+        Assert.False(names.Matches(new SensorNames(["A", "B"], [], ["F"])));
+        Assert.False(names.Matches(new SensorNames(["A", "B"], ["T"], [])));
     }
 }

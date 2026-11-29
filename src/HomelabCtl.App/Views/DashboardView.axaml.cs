@@ -8,55 +8,72 @@ using HomelabCtl.App.ViewModels;
 namespace HomelabCtl.App.Views;
 
 /// <summary>
-/// The dashboard: as many columns of widgets as fit (one on a phone held upright), and, while editing, a widget
-/// dragged by its handle moves to where the pointer (mouse, pen or finger) is, and stays where it is dropped.
+/// The dashboard: its groups, each a grid of widgets (<see cref="TilePanel"/>). While editing, a tap on a widget picks
+/// it; a widget dragged by its handle moves to where the pointer (mouse, pen or finger) is (onto a widget: to its
+/// place; onto a group's heading: to the end of the group), and stays where it is dropped; dragged by its corner, it
+/// takes as many cells as reach the pointer.
 /// </summary>
 public partial class DashboardView : UserControl
 {
-    /// <summary>A widget is at least this wide: narrower, its bars and buttons would wrap.</summary>
-    public const double MinWidgetWidth = 320;
-
     private WidgetViewModel? _dragged;
+    private bool _resizing;
     private Border? _draggedCard;
 
     public DashboardView()
     {
         InitializeComponent();
-        WidgetList.AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
-        WidgetList.AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel);
-        WidgetList.AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel);
-        WidgetList.AddHandler(PointerCaptureLostEvent, OnCaptureLost);
-        Scroller.SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        SectionList.AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
+        SectionList.AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel);
+        SectionList.AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel);
+        SectionList.AddHandler(PointerCaptureLostEvent, OnCaptureLost);
+        // A group's name is saved as its box is left, as with Enter.
+        // A widget's heading too, as its boxes are left.
+        HeadingEditor.AddHandler(LostFocusEvent, (_, _) => ViewModel.ApplyHeadingCommand.Execute(null));
+        SectionList.AddHandler(LostFocusEvent, (_, e) =>
+        {
+            if (e.Source is TextBox box) ((SectionViewModel)box.DataContext!).RenameCommand.Execute(null);
+        });
     }
 
     private DashboardViewModel ViewModel => (DashboardViewModel)DataContext!;
 
-    /// <summary>How wide each widget is in a row this wide: the columns that fit, sharing it.</summary>
-    internal static double ItemWidth(double available)
-    {
-        var columns = Math.Max(1, (int)(available / MinWidgetWidth));
-        return Math.Floor(available / columns);
-    }
-
-    internal void Fit(double width)
-    {
-        if (WidgetList.ItemsPanelRoot is WrapPanel panel) panel.ItemWidth = ItemWidth(width);
-    }
-
     private void OnPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!ViewModel.IsEditing || Handle((Visual)e.Source!) is not { DataContext: WidgetViewModel widget } handle) return;
-        _dragged = widget;
-        _draggedCard = handle.FindAncestorOfType<Border>()!; // the widget's card
-        _draggedCard.Classes.Add("dragging");
-        e.Pointer.Capture(WidgetList);
+        if (!ViewModel.IsEditing || Tile((Visual)e.Source!) is not { } card) return;
+        var widget = (WidgetViewModel)card.DataContext!;
+        ViewModel.Select(widget);
+        var part = Part((Visual)e.Source!, card);
+        if (part is null) return;
+        (_dragged, _resizing, _draggedCard) = (widget, part == "grip", card);
+        card.Classes.Add("dragging");
+        e.Pointer.Capture(SectionList);
         e.Handled = true;
     }
 
     private void OnMoved(object? sender, PointerEventArgs e)
     {
-        if (_dragged is null) return;
-        if (IndexAt(e.GetPosition(WidgetList)) is { } index) ViewModel.MoveTo(_dragged, index);
+        if (_dragged is not { } widget) return;
+        if (_resizing)
+        {
+            // Cells from the card's cell to the pointer (the card sits inside its cells by its margin).
+            var point = e.GetPosition(_draggedCard);
+            var margin = _draggedCard!.Margin;
+            var panel = _draggedCard.FindAncestorOfType<TilePanel>()!;
+            ViewModel.ResizeTo(widget, (int)Math.Ceiling((point.X + margin.Left) / panel.CellWidth),
+                (int)Math.Ceiling((point.Y + margin.Top) / TilePanel.RowHeight));
+            return;
+        }
+        if (Target(e.GetPosition(this)) is not { } target) return;
+        if (target.DataContext is WidgetViewModel other)
+        {
+            var section = ViewModel.Sections.First(s => s.Widgets.Contains(other));
+            ViewModel.MoveTo(widget, section, section.Widgets.IndexOf(other));
+        }
+        else
+        {
+            var group = (SectionViewModel)target.DataContext!;
+            if (!group.Widgets.Contains(widget)) ViewModel.MoveTo(widget, group, int.MaxValue);
+        }
     }
 
     private void OnReleased(object? sender, PointerReleasedEventArgs e)
@@ -69,30 +86,29 @@ public partial class DashboardView : UserControl
     private void OnCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         if (_dragged is not { } widget) return;
-        _dragged = null;
         _draggedCard!.Classes.Remove("dragging");
-        _draggedCard = null;
-        ViewModel.Commit(widget);
+        if (_resizing) ViewModel.CommitSize(widget);
+        else ViewModel.Commit(widget);
+        (_dragged, _draggedCard) = (null, null);
     }
 
-    /// <summary>The drag handle the pointer went down on, if it did on one.</summary>
-    private Border? Handle(Visual source)
-    {
-        // The list handles the events of what it shows: going up from where one happened ends at the list.
-        for (var visual = source; visual != WidgetList; visual = visual.GetVisualParent()!)
-            if (visual is Border border && border.Classes.Contains("handle")) return border;
-        return null;
-    }
+    /// <summary>The widget's card the pointer went down on, if it did on one.</summary>
+    private Border? Tile(Visual source) => Up(source, SectionList).OfType<Border>().FirstOrDefault(b => b.Classes.Contains("tile"));
 
-    /// <summary>The place of the widget under a point of the list; null between widgets.</summary>
-    private int? IndexAt(Point point)
+    /// <summary>"handle" or "grip": the part of the card the pointer went down on to drag it; null: elsewhere.</summary>
+    private static string? Part(Visual source, Border card) =>
+        Up(source, card).OfType<Border>().SelectMany(b => b.Classes).FirstOrDefault(c => c is "handle" or "grip");
+
+    /// <summary>What a widget dragged onto a point goes to: another widget's card, or a group's heading (or its empty place).</summary>
+    private Control? Target(Point point) =>
+        this.InputHitTest(point) is Visual hit
+            ? Up(hit, this).OfType<Control>().FirstOrDefault(c => c.Classes.Contains("tile") || c.Classes.Contains("drop"))
+            : null;
+
+    /// <summary>A visual and those it is in, up to (not including) another.</summary>
+    private static IEnumerable<Visual> Up(Visual from, Visual to)
     {
-        for (var i = 0; i < ViewModel.Widgets.Count; i++)
-        {
-            var container = WidgetList.ContainerFromIndex(i)!; // a wrap panel makes one for every widget
-            var origin = container.TranslatePoint(default, WidgetList)!.Value;
-            if (new Rect(origin, container.Bounds.Size).Contains(point)) return i;
-        }
-        return null;
+        for (var visual = from; visual != to; visual = visual.GetVisualParent()!)
+            yield return visual;
     }
 }

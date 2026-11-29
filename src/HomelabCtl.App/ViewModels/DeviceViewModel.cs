@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using HomelabCtl.Monitoring;
 using HomelabCtl.Protocol;
@@ -6,13 +5,30 @@ using HomelabCtl.Settings;
 
 namespace HomelabCtl.App.ViewModels;
 
-/// <summary>A bar with a label: CPU, memory, a volume.</summary>
-public sealed class MeterViewModel : ObservableObject
+/// <summary>
+/// One of a device's values, as its widget shows it: CPU, memory, a volume (with a bar), a temperature, a fan; or,
+/// while it isn't reported, why not.
+/// </summary>
+public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
 {
-    public string Name { get; set => Set(ref field, value); } = "";
-    public double Percent { get; set => Set(ref field, value); }
-    public string Text { get; set => Set(ref field, value); } = "";
-    public Tone Tone { get; set => Set(ref field, value); }
+    public string Name { get; } = name;
+    public bool HasBar { get; } = hasBar;
+
+    public bool IsReported { get; private set => Set(ref field, value); }
+
+    /// <summary>"34 %", "45 °C", "1460 RPM"; "—" while not reported.</summary>
+    public string Value { get; private set => Set(ref field, value); } = "—";
+
+    /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB"; while not reported, why: "Off", "Not reported".</summary>
+    public string Detail { get; private set => Set(ref field, value); } = "";
+
+    public double Percent { get; private set => Set(ref field, value); }
+    public Tone Tone { get; private set => Set(ref field, value); }
+
+    public void Report(string value, string detail = "", double percent = 0, Tone tone = Tone.Neutral) =>
+        (IsReported, Value, Detail, Percent, Tone) = (true, value, detail, percent, tone);
+
+    public void NotReported(string why) => (IsReported, Value, Detail, Percent, Tone) = (false, "—", why, 0, Tone.Neutral);
 
     /// <summary>Full is a problem (a volume at 95 %, memory at 97 %), nearly full a warning.</summary>
     public static Tone ToneOf(double percent, double warning = 80, double bad = 90) =>
@@ -20,8 +36,8 @@ public sealed class MeterViewModel : ObservableObject
 }
 
 /// <summary>
-/// A registered device as both of its widgets (status, controls) and the Devices tab show it: one per device, updated
-/// as its monitor reads it.
+/// A registered device as its widgets and the Devices tab show it: one per device, updated as its monitor reads it.
+/// Each of its values and buttons is one object for as long as the device is registered, which its widgets show.
 /// </summary>
 public sealed class DeviceViewModel : ObservableObject
 {
@@ -60,20 +76,39 @@ public sealed class DeviceViewModel : ObservableObject
     public string? Error { get; private set => Set(ref field, value); }
     public bool HasError => Error is not null;
 
-    public MeterViewModel Cpu { get; } = new() { Name = "CPU" };
-    public MeterViewModel Memory { get; } = new() { Name = "Memory" };
-    public bool HasCpu { get; private set => Set(ref field, value); }
-    public bool HasMemory { get; private set => Set(ref field, value); }
-    public ObservableCollection<MeterViewModel> Volumes { get; } = [];
+    public MeterViewModel Cpu { get; } = new("CPU", hasBar: true);
+    public MeterViewModel Memory { get; } = new("Memory", hasBar: true);
 
-    /// <summary>"CPU 45 °C · GPU 41 °C · Disk 1 35 °C"; empty when it reports none (Windows).</summary>
-    public string Temperatures { get; private set => Set(ref field, value); } = "";
-    public bool HasTemperatures => Temperatures.Length > 0;
-    public string Fans { get; private set => Set(ref field, value); } = "";
-    public bool HasFans => Fans.Length > 0;
+    private readonly Dictionary<string, MeterViewModel> _volumes = [];
+    private readonly Dictionary<string, MeterViewModel> _temperatures = [];
+    private readonly Dictionary<string, MeterViewModel> _fans = [];
+    private readonly Dictionary<PowerAction, PowerButtonViewModel> _buttons = [];
+    private Vitals? _vitals;
 
-    /// <summary>Its power buttons, as its agent says it can.</summary>
-    public ObservableCollection<PowerButtonViewModel> PowerButtons { get; } = [];
+    /// <summary>A volume by its name (e.g. "Volume 1"), whether the device reports it now or not.</summary>
+    public MeterViewModel Volume(string name) => Meter(_volumes, name, hasBar: true);
+
+    /// <summary>A temperature by its name (e.g. "CPU", "Disk 2"); Windows reports none.</summary>
+    public MeterViewModel Temperature(string name) => Meter(_temperatures, name, hasBar: false);
+
+    public MeterViewModel Fan(string name) => Meter(_fans, name, hasBar: false);
+
+    private MeterViewModel Meter(Dictionary<string, MeterViewModel> meters, string name, bool hasBar)
+    {
+        if (!meters.TryGetValue(name, out var meter))
+        {
+            meters[name] = meter = new MeterViewModel(name, hasBar);
+            Read(meter);
+        }
+        return meter;
+    }
+
+    /// <summary>A power button, whether the device offers it now or not (then it is disabled).</summary>
+    public PowerButtonViewModel Button(PowerAction action)
+    {
+        if (!_buttons.TryGetValue(action, out var button)) _buttons[action] = button = new PowerButtonViewModel(this, action);
+        return button;
+    }
 
     public Command WakeCommand { get; }
 
@@ -93,11 +128,6 @@ public sealed class DeviceViewModel : ObservableObject
         Os = device.Os ?? "";
         MacText = device.Mac ?? "MAC address not known yet";
         AddressText = device.Address ?? "Not heard yet";
-        if (!PowerButtons.Select(b => b.Action).SequenceEqual(device.PowerActions))
-        {
-            PowerButtons.Clear();
-            foreach (var action in device.PowerActions) PowerButtons.Add(new PowerButtonViewModel(this, action));
-        }
         RefreshCommands();
     }
 
@@ -122,63 +152,57 @@ public sealed class DeviceViewModel : ObservableObject
         Error = snapshot.Error;
         OnPropertyChanged(nameof(HasError));
 
-        var vitals = snapshot.IsOn ? snapshot.Vitals : null;
-        Detail = vitals is not null
+        _vitals = snapshot.IsOn ? snapshot.Vitals : null;
+        Detail = _vitals is { } vitals
             ? string.Join(" · ", new[] { Os, $"up {Words.Duration(vitals.Uptime)}" }.Where(s => s.Length > 0))
             : snapshot.LastSeen is { } seen ? $"Last seen {seen.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}" : "Not seen yet";
 
-        HasCpu = vitals?.CpuPercent is not null;
-        if (vitals?.CpuPercent is { } cpu)
-        {
-            Cpu.Percent = cpu;
-            Cpu.Text = $"{cpu:0} %";
-            Cpu.Tone = MeterViewModel.ToneOf(cpu, 85, 95);
-        }
-        HasMemory = vitals?.MemoryPercent is not null;
-        if (vitals?.MemoryPercent is { } memory)
-        {
-            Memory.Percent = memory;
-            Memory.Text = $"{memory:0} % · {Words.Bytes(vitals.MemoryUsedBytes!.Value)} of {Words.Bytes(vitals.MemoryTotalBytes!.Value)}";
-            Memory.Tone = MeterViewModel.ToneOf(memory, 85, 95);
-        }
-        SyncVolumes(vitals?.Volumes ?? []);
-        Temperatures = string.Join(" · ", (vitals?.Temperatures ?? []).Select(t => $"{t.Name} {t.Celsius:0} °C"));
-        Fans = string.Join(" · ", (vitals?.Fans ?? []).Select(f => $"{f.Name} {f.Rpm} RPM"));
-        OnPropertyChanged(nameof(HasTemperatures));
-        OnPropertyChanged(nameof(HasFans));
+        foreach (var meter in new[] { Cpu, Memory }.Concat(_volumes.Values).Concat(_temperatures.Values).Concat(_fans.Values)) Read(meter);
         RefreshCommands();
     }
 
-    private void SyncVolumes(IReadOnlyList<VolumeUsage> volumes)
+    /// <summary>What the last reading says of a value.</summary>
+    private void Read(MeterViewModel meter)
     {
-        while (Volumes.Count > volumes.Count) Volumes.RemoveAt(Volumes.Count - 1);
-        for (var i = 0; i < volumes.Count; i++)
+        if (_vitals is not { } vitals)
         {
-            if (i == Volumes.Count) Volumes.Add(new MeterViewModel());
-            var (meter, volume) = (Volumes[i], volumes[i]);
-            meter.Name = volume.Name;
-            meter.Percent = volume.UsedPercent;
-            meter.Text = $"{volume.UsedPercent:0} % · {Words.Bytes(volume.FreeBytes)} free of {Words.Bytes(volume.TotalBytes)}";
-            meter.Tone = MeterViewModel.ToneOf(volume.UsedPercent);
+            meter.NotReported(StateText);
+            return;
         }
+        if (meter == Cpu && vitals.CpuPercent is { } cpu)
+            meter.Report($"{cpu:0} %", "", cpu, MeterViewModel.ToneOf(cpu, 85, 95));
+        else if (meter == Memory && vitals.MemoryPercent is { } memory)
+            meter.Report($"{memory:0} %", $"{Words.Bytes(vitals.MemoryUsedBytes!.Value)} of {Words.Bytes(vitals.MemoryTotalBytes!.Value)}", memory,
+                MeterViewModel.ToneOf(memory, 85, 95));
+        else if (Its(_volumes, meter) && vitals.Volumes.FirstOrDefault(v => v.Name == meter.Name) is { } volume)
+            meter.Report($"{volume.UsedPercent:0} %", $"{Words.Bytes(volume.FreeBytes)} free of {Words.Bytes(volume.TotalBytes)}", volume.UsedPercent,
+                MeterViewModel.ToneOf(volume.UsedPercent));
+        else if (Its(_temperatures, meter) && vitals.Temperatures.FirstOrDefault(t => t.Name == meter.Name) is { } temperature)
+            meter.Report($"{temperature.Celsius:0} °C");
+        else if (Its(_fans, meter) && vitals.Fans.FirstOrDefault(f => f.Name == meter.Name) is { } fan)
+            meter.Report($"{fan.Rpm} RPM");
+        else
+            meter.NotReported("Not reported");
     }
+
+    private static bool Its(Dictionary<string, MeterViewModel> meters, MeterViewModel meter) => meters.GetValueOrDefault(meter.Name) == meter;
 
     private void RefreshCommands()
     {
         OnPropertyChanged(nameof(CanWake));
         WakeCommand.Refresh();
-        foreach (var button in PowerButtons) button.Command.Refresh();
+        foreach (var button in _buttons.Values) button.Command.Refresh();
     }
 }
 
-/// <summary>One of a device's power buttons: Shut down, Restart, Sleep, Hibernate.</summary>
+/// <summary>One of a device's power buttons: Shut down, Restart, Sleep, Hibernate; enabled while it is on and offers it.</summary>
 public sealed class PowerButtonViewModel
 {
     public PowerButtonViewModel(DeviceViewModel device, PowerAction action)
     {
         Action = action;
         Label = Words.Button(action);
-        Command = Command.Async(() => device.Power(device, action), () => device.IsOn);
+        Command = Command.Async(() => device.Power(device, action), () => device.IsOn && device.Settings.PowerActions.Contains(action));
     }
 
     public PowerAction Action { get; }

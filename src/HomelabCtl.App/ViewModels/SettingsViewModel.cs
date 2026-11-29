@@ -142,7 +142,7 @@ public sealed class SettingsViewModel : ObservableObject
             return;
         }
         if (!await _confirm("Replace the settings",
-            $"These settings have {settings.Devices.Count} {(settings.Devices.Count == 1 ? "device" : "devices")} and {settings.Widgets.Count} widgets; they replace this app's.",
+            $"These settings have {settings.Devices.Count} {(settings.Devices.Count == 1 ? "device" : "devices")} and {Dashboard.All(settings.Widgets).Count(w => !w.IsGroup)} widgets; they replace this app's.",
             "Replace"))
             return;
         _homelab.Import(text!);

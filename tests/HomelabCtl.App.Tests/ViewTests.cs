@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
@@ -119,66 +121,190 @@ public sealed class AppTests
     }
 }
 
-/// <summary>The dashboard as a user works it: columns that fit, and widgets dragged by their handle.</summary>
+/// <summary>The dashboard as a user works it: a grid of columns that fit, and widgets picked, dragged and resized.</summary>
 public sealed class DashboardViewTests
 {
     [AvaloniaFact]
-    public void As_many_columns_as_fit()
+    public void As_many_columns_as_fit_and_each_widget_at_the_first_place_after_the_previous_where_it_fits()
     {
-        Assert.Equal(400, DashboardView.ItemWidth(400));
-        Assert.Equal(350, DashboardView.ItemWidth(700));
-        Assert.Equal(333, DashboardView.ItemWidth(1000));
-        Assert.Equal(200, DashboardView.ItemWidth(200)); // narrower than a widget: one, as wide as there is
-        new DashboardView().Fit(800); // not shown yet: no panel to fit
+        Assert.Equal((1, 1, 2, 6), (TilePanel.ColumnsIn(100), TilePanel.ColumnsIn(170), TilePanel.ColumnsIn(400), TilePanel.ColumnsIn(1180)));
+        Assert.Equal([(0, 0, 2, 1), (2, 0, 1, 1), (3, 0, 1, 1), (0, 1, 4, 1), (0, 2, 1, 2), (1, 2, 1, 1), (0, 4, 4, 1)],
+            TilePanel.Place(4, [(2, 1), (1, 1), (1, 1), (4, 1), (1, 2), (1, 1), (5, 0)]));
+        // Not back into a gap behind: the order stays the order.
+        Assert.Equal([(0, 0, 1, 2), (1, 0, 2, 1), (1, 1, 1, 1), (2, 1, 1, 1)], TilePanel.Place(3, [(1, 2), (2, 1), (1, 1), (1, 1)]));
+
+        // With no width to share (a scroller sideways): one column.
+        var panel = new TilePanel { Children = { new Border(), new Border() } };
+        TilePanel.SetColumnSpan(panel.Children[0], 3);
+        TilePanel.SetRowSpan(panel.Children[1], 2);
+        Assert.Equal((3, 2), (TilePanel.GetColumnSpan(panel.Children[0]), TilePanel.GetRowSpan(panel.Children[1])));
+        panel.Measure(Size.Infinity);
+        Assert.Equal(new Size(TilePanel.MinCellWidth, 3 * TilePanel.RowHeight), panel.DesiredSize);
+        Assert.Equal(new Size(400, 0), new TilePanel().MeasureAndReturn());
     }
 
     [AvaloniaFact]
-    public async Task A_widget_dragged_by_its_handle_moves_and_stays_where_it_is_dropped()
+    public async Task A_widget_is_picked_dragged_by_its_handle_to_move_it_and_by_its_corner_to_resize_it()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 1500 }; // the groups' headings in sight
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var dashboard = scene.ViewModel.Dashboard;
+        var (nas, pc) = (dashboard.Sections[0], dashboard.Sections[1]);
+        var first = nas.Widgets[0];
+
+        void Render()
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        Point Center(Visual visual) => visual.TranslatePoint(new Point(visual.Bounds.Width / 2, visual.Bounds.Height / 2), window)!.Value;
+        Border Card(WidgetViewModel widget) =>
+            window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("tile") && b.DataContext == widget);
+        Border Part(WidgetViewModel widget, string part) => Card(widget).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains(part));
+        Control Heading(SectionViewModel group) =>
+            window.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("drop") && g.DataContext == group);
+        void Drag(Point from, params Point[] to)
+        {
+            window.MouseDown(from, MouseButton.Left);
+            foreach (var point in to) window.MouseMove(point);
+            window.MouseUp(to[^1], MouseButton.Left);
+        }
+
+        // Not editing: no handles, pressing does nothing.
+        Drag(Center(Card(first)), Center(Card(nas.Widgets[2])));
+        Assert.Same(first, nas.Widgets[0]);
+        Assert.Null(dashboard.Selected);
+
+        dashboard.IsEditing = true;
+        Render();
+
+        // Tapped elsewhere on a widget than its handle: picked, not moved; its button doesn't run.
+        var shutdown = nas.Widgets.Single(w => w is CommandWidget { Button: "Shut down" });
+        Drag(Center(Card(shutdown)), Center(Card(nas.Widgets[2])));
+        Assert.Same(shutdown, dashboard.Selected);
+        Assert.Null(scene.ViewModel.Confirmation);
+        Assert.Equal(nas.Widgets.Count - 2, nas.Widgets.IndexOf(shutdown));
+
+        // By the handle: it follows the pointer, between widgets it stays, and it is saved where it is dropped.
+        window.MouseDown(Center(Part(first, "handle")), MouseButton.Left);
+        var card = Card(first);
+        Assert.Contains("dragging", card.Classes);
+        Assert.Same(first, dashboard.Selected);
+        window.MouseMove(Center(Card(nas.Widgets[2])));
+        Assert.Same(first, nas.Widgets[2]);
+        Assert.Equal(first.Id, scene.Homelab.Settings.Widgets[0].Widgets![0].Id); // not saved while dragging
+        window.MouseMove(Center(Heading(nas))); // its own group's heading: it is in it already
+        Assert.Same(first, nas.Widgets[2]);
+        window.MouseMove(Center(Heading(pc))); // another's: to its end
+        Assert.Same(first, pc.Widgets[^1]);
+        window.MouseMove(new Point(1170, 1490)); // nowhere near a widget
+        window.MouseMove(new Point(600, 5)); // off the dashboard
+        Assert.Same(first, pc.Widgets[^1]);
+        window.MouseUp(new Point(600, 5), MouseButton.Left);
+        Assert.DoesNotContain("dragging", card.Classes);
+        Assert.Equal(first.Id, scene.Homelab.Settings.Widgets[1].Widgets![^1].Id);
+
+        // By its corner: as many cells as reach the pointer; saved when let go.
+        Render();
+        var cpu = nas.Widgets.Single(w => w.Settings.Kind == HomelabCtl.Settings.WidgetKind.Cpu);
+        var grip = Center(Part(cpu, "grip"));
+        var panel = Card(cpu).FindAncestorOfType<TilePanel>()!;
+        window.MouseDown(grip, MouseButton.Left);
+        Assert.Same(cpu, dashboard.Selected);
+        window.MouseMove(grip + new Point(panel.CellWidth, TilePanel.RowHeight));
+        Assert.Equal((2, 2), (cpu.Width, cpu.Height));
+        Assert.Equal(1, HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Width); // not saved yet
+        window.MouseUp(grip + new Point(panel.CellWidth, TilePanel.RowHeight), MouseButton.Left);
+        Assert.Equal((2, 2), (HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Width,
+            HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Height));
+
+        // A group's buttons work while editing; a pointer that moves and lets go without a drag changes nothing.
+        Render();
+        var toggle = Heading(nas).GetVisualDescendants().OfType<Button>().First();
+        window.MouseDown(Center(toggle), MouseButton.Left);
+        window.MouseUp(Center(toggle), MouseButton.Left);
+        Assert.True(nas.IsCollapsed);
+        window.MouseMove(Center(Heading(pc)));
+        window.MouseUp(Center(Heading(pc)), MouseButton.Left);
+        Assert.Same(first, pc.Widgets[^1]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_group_is_renamed_as_its_box_is_left()
     {
         await using var scene = await ScreenshotTests.HomelabAsync();
         var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 860 };
         window.Show();
+        scene.ViewModel.Dashboard.IsEditing = true;
         Dispatcher.UIThread.RunJobs();
+        var nas = scene.ViewModel.Dashboard.Sections[0];
+        var heading = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("drop") && g.DataContext == nas);
+        var box = heading.GetVisualDescendants().OfType<TextBox>().Single();
+        var up = heading.GetVisualDescendants().OfType<Button>().First(b => AutomationProperties.GetName(b) == "Move group down");
+
+        box.Focus();
+        box.Text = "Storage";
+        up.Focus(); // the box is left
+        Assert.Equal("Storage", nas.Name);
+        window.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "EditButton").Focus(); // a button left: nothing to rename
+        Assert.Equal("Storage", nas.Name);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task What_is_picked_to_add_stays_picked_as_the_lists_are_refreshed()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 860 };
+        window.Show();
         var dashboard = scene.ViewModel.Dashboard;
-        var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
-        var list = view.FindControl<ItemsControl>("WidgetList")!;
-        var first = dashboard.Widgets[0];
-
-        Point Center(Visual visual) => visual.TranslatePoint(new Point(visual.Bounds.Width / 2, visual.Bounds.Height / 2), window)!.Value;
-        Border Handle(int index) => list.ContainerFromIndex(index)!.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("handle"));
-
-        // Not editing: no handles, pressing does nothing.
-        window.MouseDown(Center(list.ContainerFromIndex(0)!), MouseButton.Left);
-        window.MouseMove(Center(list.ContainerFromIndex(2)!));
-        window.MouseUp(Center(list.ContainerFromIndex(2)!), MouseButton.Left);
-        Assert.Same(first, dashboard.Widgets[0]);
-
         dashboard.IsEditing = true;
         Dispatcher.UIThread.RunJobs();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        dashboard.SelectedSource = dashboard.Sources[1];
+        var (source, item) = (dashboard.SelectedSource, dashboard.Items[3]);
+        dashboard.SelectedItem = item;
+        dashboard.SelectedGroup = dashboard.Groups[^1];
+        Dispatcher.UIThread.RunJobs();
 
-        // Pressed elsewhere on a widget than its handle: no drag.
-        window.MouseDown(Center(list.ContainerFromIndex(0)!) + new Point(0, 60), MouseButton.Left);
-        window.MouseUp(Center(list.ContainerFromIndex(0)!) + new Point(0, 60), MouseButton.Left);
-        Assert.Same(first, dashboard.Widgets[0]);
+        // As the mesh says something new, and as the settings change.
+        dashboard.RefreshSources();
+        scene.Homelab.AddGroup("Another");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((source, item, "UPS"), (dashboard.SelectedSource, dashboard.SelectedItem, dashboard.SelectedGroup!.Label));
+        window.Close();
+    }
 
-        // By the handle: it follows the pointer, between widgets it stays, and it is saved where it is dropped.
-        window.MouseDown(Center(Handle(0)), MouseButton.Left);
-        var card = list.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("card"));
-        Assert.Contains("dragging", card.Classes);
-        window.MouseMove(Center(list.ContainerFromIndex(2)!));
-        Assert.Same(first, dashboard.Widgets[2]);
-        window.MouseMove(new Point(1170, 850)); // nowhere near a widget
-        Assert.Same(first, dashboard.Widgets[2]);
-        Assert.NotEqual(first.Id, scene.Homelab.Settings.Widgets[2].Id); // not saved while dragging
-        window.MouseUp(new Point(1170, 850), MouseButton.Left);
-        Assert.DoesNotContain("dragging", card.Classes);
-        Assert.Equal(first.Id, scene.Homelab.Settings.Widgets[2].Id);
+    [AvaloniaFact]
+    public async Task A_widgets_heading_is_saved_as_its_box_is_left_and_shown_as_saved()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = new MainWindow { DataContext = scene.ViewModel, Width = 1180, Height = 860 };
+        window.Show();
+        var dashboard = scene.ViewModel.Dashboard;
+        dashboard.IsEditing = true;
+        var cpu = dashboard.Sections[0].Widgets[1];
+        dashboard.Select(cpu);
+        Dispatcher.UIThread.RunJobs();
+        var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
+        var (title, subtitle) = (view.FindControl<TextBox>("TitleBox")!, view.FindControl<TextBox>("SubtitleBox")!);
+        Assert.Equal(("CPU", "NAS61BEFB"), (title.PlaceholderText, subtitle.PlaceholderText));
 
-        // Moving and releasing without a drag change nothing.
-        window.MouseMove(Center(list.ContainerFromIndex(0)!));
-        window.MouseUp(Center(list.ContainerFromIndex(0)!), MouseButton.Left);
-        Assert.Same(first, dashboard.Widgets[2]);
+        title.Focus();
+        title.Text = "Processor";
+        subtitle.Focus(); // the title's box is left
+        Assert.Equal("Processor", cpu.ShownTitle);
+        view.FindControl<CheckBox>("SubtitleShownBox")!.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(cpu.ShowsSubtitle);
+
+        // On its card: the title it was given, no second line.
+        var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("tile") && b.DataContext == cpu);
+        var texts = card.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("Processor", texts);
+        Assert.DoesNotContain("NAS61BEFB", texts);
         window.Close();
     }
 
@@ -200,5 +326,14 @@ public sealed class DashboardViewTests
         window.Close();
         _ = (INotifyPropertyChanged)scene.ViewModel;
         _ = PowerAction.Shutdown;
+    }
+}
+
+internal static class PanelTestExtensions
+{
+    public static Size MeasureAndReturn(this TilePanel panel)
+    {
+        panel.Measure(new Size(400, 400));
+        return panel.DesiredSize;
     }
 }

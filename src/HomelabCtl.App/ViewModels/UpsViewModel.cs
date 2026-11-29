@@ -4,7 +4,7 @@ using UpsTools.Core;
 
 namespace HomelabCtl.App.ViewModels;
 
-/// <summary>A UPS of the UPS Tools mesh as its widget shows it: grid, charge, load, time left, and who it is read through.</summary>
+/// <summary>A UPS of the UPS Tools mesh as its widgets show it: grid, charge, load, time left, and who it is read through.</summary>
 public sealed class UpsViewModel(string key, string title) : ObservableObject
 {
     /// <summary>Below this much output, the UPS counts as idle: its estimate of time left means nothing.</summary>
@@ -20,8 +20,11 @@ public sealed class UpsViewModel(string key, string title) : ObservableObject
     public string BatteryText { get; private set => Set(ref field, value); } = "—";
     public Tone BatteryTone { get; private set => Set(ref field, value); }
 
-    /// <summary>"Load 120 W · about 6 h 10 m left" on battery; "Load 120 W · charging 40 W" on the grid.</summary>
-    public string Detail { get; private set => Set(ref field, value); } = "";
+    /// <summary>"120 W"; "—" without a reading.</summary>
+    public string LoadText { get; private set => Set(ref field, value); } = "—";
+
+    /// <summary>"About 6 h 10 m left" on battery; "Charging 40 W" on the grid; else empty.</summary>
+    public string LoadDetail { get; private set => Set(ref field, value); } = "";
 
     /// <summary>"Read through DESKTOP-ABC at 12:40"; or why it isn't read.</summary>
     public string Source { get; private set => Set(ref field, value); } = "The UPS Tools mesh hasn't mentioned it yet";
@@ -58,13 +61,10 @@ public sealed class UpsViewModel(string key, string title) : ObservableObject
             (BatteryPercent, BatteryText, BatteryTone) = (0, "—", Tone.Neutral);
         }
 
-        var parts = new List<string>();
-        if (status?.TotalOutputW is { } load) parts.Add($"Load {UpsFormat.Watts(load)}");
-        if (status?.GridPresent == false && status.EstimatedRuntime is { } runtime && (status.RuntimeLoadW ?? 0) >= IdleW)
-            parts.Add($"about {UpsFormat.Duration(runtime)} left");
-        else if (status?.GridPresent == true && status.BatteryFlowW is > IdleW and var charging)
-            parts.Add($"charging {UpsFormat.Watts(charging)}");
-        Detail = string.Join(" · ", parts);
+        LoadText = status?.TotalOutputW is { } load ? UpsFormat.Watts(load) : "—";
+        LoadDetail = status?.GridPresent == false && status.EstimatedRuntime is { } runtime && (status.RuntimeLoadW ?? 0) >= IdleW
+            ? $"About {UpsFormat.Duration(runtime)} left"
+            : status?.GridPresent == true && status.BatteryFlowW is > IdleW and var charging ? $"Charging {UpsFormat.Watts(charging)}" : "";
 
         var at = reading.ReadAt is { } read ? $" at {read.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}" : "";
         Source = reading.Error is { } error
