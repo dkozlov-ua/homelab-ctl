@@ -34,6 +34,9 @@ public enum WidgetKind
     /// <summary>A fan of a device (<see cref="WidgetSettings.Name"/>).</summary>
     Fan,
 
+    /// <summary>A network card of a device (<see cref="WidgetSettings.Name"/>): how fast it receives and sends.</summary>
+    Network,
+
     /// <summary>A device's Wake up button.</summary>
     Wake,
 
@@ -58,7 +61,7 @@ public sealed record WidgetSettings(string Id, WidgetKind Kind, string? Target =
     public const int MaxWidth = 4;
     public const int MaxHeight = 3;
 
-    /// <summary>The volume, temperature or fan, as the device names it.</summary>
+    /// <summary>The volume, temperature, fan or network card, as the device names it.</summary>
     public string? Name { get; init; }
 
     /// <summary>The power button's action.</summary>
@@ -121,13 +124,18 @@ public static class Dashboard
         .. device.PowerActions.Select(action => Sized(new WidgetSettings(newId(), WidgetKind.Power, device.Id) { Action = action })),
     ];
 
-    /// <summary>A device's widgets for the volumes, temperatures and fans it reports.</summary>
+    /// <summary>A device's widgets for the volumes, temperatures, fans and network cards it reports.</summary>
     public static IReadOnlyList<WidgetSettings> SensorWidgets(string deviceId, SensorNames names, Func<string> newId) =>
     [
         .. names.Volumes.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Volume, deviceId) { Name = name })),
         .. names.Temperatures.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Temperature, deviceId) { Name = name })),
         .. names.Fans.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Fan, deviceId) { Name = name })),
+        .. NetworkWidgets(deviceId, names, newId),
     ];
+
+    /// <summary>A device's widgets for its network cards.</summary>
+    public static IReadOnlyList<WidgetSettings> NetworkWidgets(string deviceId, SensorNames names, Func<string> newId) =>
+        [.. (names.Networks ?? []).Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Network, deviceId) { Name = name }))];
 
     /// <summary>The UPS's widgets: its state, battery and load.</summary>
     public static IReadOnlyList<WidgetSettings> UpsWidgets(string key, string? title, Func<string> newId) =>
@@ -203,7 +211,7 @@ public static class Dashboard
             { Target: null } => false,
             { IsUpsWidget: true } or { Kind: WidgetKind.Ups } => true,
             _ when !known.ContainsKey(w.Target) => false,
-            { Kind: WidgetKind.Volume or WidgetKind.Temperature or WidgetKind.Fan, Name: null } => false,
+            { Kind: WidgetKind.Volume or WidgetKind.Temperature or WidgetKind.Fan or WidgetKind.Network, Name: null } => false,
             { Kind: WidgetKind.Power, Action: null } => false,
             _ => true,
         };

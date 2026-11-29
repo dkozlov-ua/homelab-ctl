@@ -6,8 +6,8 @@ using HomelabCtl.Settings;
 namespace HomelabCtl.App.ViewModels;
 
 /// <summary>
-/// One of a device's values, as its widget shows it: CPU, memory, a volume (with a bar), a temperature, a fan; or,
-/// while it isn't reported, why not.
+/// One of a device's values, as its widget shows it: CPU, memory, a volume (with a bar), a temperature, a fan, a
+/// network card's traffic; or, while it isn't reported, why not.
 /// </summary>
 public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
 {
@@ -16,10 +16,10 @@ public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
 
     public bool IsReported { get; private set => Set(ref field, value); }
 
-    /// <summary>"34 %", "45 °C", "1460 RPM"; "—" while not reported.</summary>
+    /// <summary>"34 %", "45 °C", "1460 RPM", "↓ 312 Mbit/s"; "—" while not reported.</summary>
     public string Value { get; private set => Set(ref field, value); } = "—";
 
-    /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB"; while not reported, why: "Off", "Not reported".</summary>
+    /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB", "↑ 4.1 Mbit/s"; while not reported, why: "Off", "Not reported".</summary>
     public string Detail { get; private set => Set(ref field, value); } = "";
 
     public double Percent { get; private set => Set(ref field, value); }
@@ -82,6 +82,7 @@ public sealed class DeviceViewModel : ObservableObject
     private readonly Dictionary<string, MeterViewModel> _volumes = [];
     private readonly Dictionary<string, MeterViewModel> _temperatures = [];
     private readonly Dictionary<string, MeterViewModel> _fans = [];
+    private readonly Dictionary<string, MeterViewModel> _networks = [];
     private readonly Dictionary<PowerAction, PowerButtonViewModel> _buttons = [];
     private Vitals? _vitals;
 
@@ -92,6 +93,9 @@ public sealed class DeviceViewModel : ObservableObject
     public MeterViewModel Temperature(string name) => Meter(_temperatures, name, hasBar: false);
 
     public MeterViewModel Fan(string name) => Meter(_fans, name, hasBar: false);
+
+    /// <summary>A network card by its name (e.g. "Ethernet", "eth0"): what it receives and sends.</summary>
+    public MeterViewModel Network(string name) => Meter(_networks, name, hasBar: false);
 
     private MeterViewModel Meter(Dictionary<string, MeterViewModel> meters, string name, bool hasBar)
     {
@@ -157,7 +161,8 @@ public sealed class DeviceViewModel : ObservableObject
             ? string.Join(" · ", new[] { Os, $"up {Words.Duration(vitals.Uptime)}" }.Where(s => s.Length > 0))
             : snapshot.LastSeen is { } seen ? $"Last seen {seen.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}" : "Not seen yet";
 
-        foreach (var meter in new[] { Cpu, Memory }.Concat(_volumes.Values).Concat(_temperatures.Values).Concat(_fans.Values)) Read(meter);
+        foreach (var meter in new[] { Cpu, Memory }.Concat(_volumes.Values).Concat(_temperatures.Values).Concat(_fans.Values).Concat(_networks.Values))
+            Read(meter);
         RefreshCommands();
     }
 
@@ -181,6 +186,8 @@ public sealed class DeviceViewModel : ObservableObject
             meter.Report($"{temperature.Celsius:0} °C");
         else if (Its(_fans, meter) && vitals.Fans.FirstOrDefault(f => f.Name == meter.Name) is { } fan)
             meter.Report($"{fan.Rpm} RPM");
+        else if (Its(_networks, meter) && vitals.Networks.FirstOrDefault(n => n.Name == meter.Name) is { } network)
+            meter.Report($"↓ {Words.BitRate(network.ReceivedBytesPerSecond)}", $"↑ {Words.BitRate(network.SentBytesPerSecond)}");
         else
             meter.NotReported("Not reported");
     }

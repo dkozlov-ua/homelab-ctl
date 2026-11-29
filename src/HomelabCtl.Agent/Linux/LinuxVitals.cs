@@ -6,17 +6,22 @@ namespace HomelabCtl.Agent.Linux;
 
 /// <summary>What a Linux device reads from <c>/proc</c> and <c>/sys</c>, under a root folder the tests point elsewhere.</summary>
 public sealed partial class LinuxVitals(string root = "/", Func<string, (long Total, long Free)?>? volumeSize = null, QnapSysInfo? qnap = null,
-    TimeProvider? time = null, TimeSpan? firstCpuInterval = null)
+    TimeProvider? time = null, TimeSpan? firstInterval = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Func<string, (long Total, long Free)?> _volumeSize = volumeSize ?? DriveSize;
     private CpuMeter? _cpu;
+    private TrafficMeter? _traffic;
 
     private string At(string path) => Path.Combine(root, path.TrimStart('/'));
 
     public async Task<Vitals> ReadAsync(CancellationToken cancellationToken)
     {
-        _cpu ??= new CpuMeter(() => ParseCpu(File.ReadAllText(At("/proc/stat"))), _time, firstCpuInterval);
+        _cpu ??= new CpuMeter(() => ParseCpu(File.ReadAllText(At("/proc/stat"))), _time, firstInterval);
+        _traffic ??= new TrafficMeter(ReadTraffic, _time, firstInterval);
+        // At once: each waits a moment the first time.
+        var cpu = _cpu.ReadAsync(cancellationToken);
+        var traffic = _traffic.ReadAsync(cancellationToken);
         var (total, available) = ParseMemory(File.ReadAllText(At("/proc/meminfo")));
         var temperatures = ReadThermalZones().ToList();
         var fans = new List<FanSpeed>();
@@ -30,13 +35,45 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
         {
             Timestamp = _time.GetLocalNow(),
             Uptime = ParseUptime(File.ReadAllText(At("/proc/uptime"))),
-            CpuPercent = await _cpu.ReadAsync(cancellationToken),
+            CpuPercent = await cpu,
             MemoryTotalBytes = total,
             MemoryUsedBytes = total is { } t && available is { } a ? t - a : null,
             Volumes = ReadVolumes(),
             Temperatures = temperatures,
             Fans = fans,
+            Networks = await traffic,
         };
+    }
+
+    /// <summary>
+    /// The counters of /proc/net/dev for the physical cards that are up: those /sys/class/net gives a device (not
+    /// lo, bridges, bonds, Docker's or a VPN's), whose operstate is "up".
+    /// </summary>
+    private IReadOnlyList<TrafficCounters> ReadTraffic()
+    {
+        var file = At("/proc/net/dev");
+        if (!File.Exists(file)) return [];
+        var net = At("/sys/class/net");
+        return [.. ParseNetDev(File.ReadAllText(file))
+            .Where(c => Directory.Exists(Path.Combine(net, c.Name, "device")) && Read(Path.Combine(net, c.Name, "operstate")) == "up")];
+    }
+
+    /// <summary>
+    /// /proc/net/dev: two lines of headings, then "  eth0: rx_bytes rx_packets … (8 receive fields) tx_bytes …".
+    /// </summary>
+    internal static IReadOnlyList<TrafficCounters> ParseNetDev(string dev)
+    {
+        var cards = new List<TrafficCounters>();
+        foreach (var line in dev.Split('\n'))
+        {
+            var colon = line.IndexOf(':');
+            if (colon < 0) continue;
+            var fields = line[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 9 || !ulong.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var received)
+                || !ulong.TryParse(fields[8], NumberStyles.None, CultureInfo.InvariantCulture, out var sent)) continue;
+            cards.Add(new TrafficCounters(line[..colon].Trim(), received, sent));
+        }
+        return cards;
     }
 
     /// <summary>The first line of /proc/stat: "cpu  user nice system idle iowait irq softirq steal …"; idle counts iowait too.</summary>

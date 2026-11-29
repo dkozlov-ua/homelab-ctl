@@ -22,4 +22,19 @@ public static class NetworkCards
                     && !System.Net.IPAddress.IsLoopback(a.Address))
                 .Select(a => new NetworkCard(n.Card.Name, n.Mac!, a.Address.ToString(), a.PrefixLength))),
     ];
+
+    /// <summary>
+    /// The byte counters of the physical cards that are up (Windows; Linux reads /proc/net/dev): no loopback or
+    /// tunnel, a MAC address, and not a virtual adapter (Hyper-V's for WSL, VMware's, VirtualBox's).
+    /// </summary>
+    internal static IReadOnlyList<TrafficCounters> Traffic(IEnumerable<NetworkInterface> interfaces) =>
+    [
+        .. interfaces
+            .Where(n => n.OperationalStatus == OperationalStatus.Up
+                && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+                && WakeOnLan.FormatMac(n.GetPhysicalAddress().ToString()) is { } mac && mac != "00:00:00:00:00:00")
+            .Select(n => (Card: n, Statistics: n.GetIPStatistics()))
+            .Select(n => new TrafficCounters(n.Card.Name, (ulong)n.Statistics.BytesReceived, (ulong)n.Statistics.BytesSent)),
+    ];
 }

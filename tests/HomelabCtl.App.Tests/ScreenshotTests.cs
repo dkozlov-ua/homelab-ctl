@@ -34,6 +34,7 @@ public sealed class ScreenshotTests
             Volumes = [new VolumeUsage("Volume 1", 1_600_000_000_000, 438_000_000_000), new VolumeUsage("Volume 2", 9_700_000_000_000, 850_000_000_000)],
             Temperatures = [new Temperature("CPU", 45), new Temperature("GPU", 40.6), new Temperature("Disk 1", 35)],
             Fans = [new FanSpeed("Fan", 1460)],
+            Networks = [new NetworkTraffic("eth0", 39_000_000, 512_500)],
         };
         await scene.RegisterAsync(nas);
 

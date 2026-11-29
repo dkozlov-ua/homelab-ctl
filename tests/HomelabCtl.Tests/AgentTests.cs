@@ -42,6 +42,16 @@ internal static class Qnap
         Version = 4.15.13
         """;
 
+    public const string NetDev = """
+        Inter-|   Receive                                                |  Transmit
+         face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+            lo: 9501028   40022    0    0    0     0          0         0  9501028   40022    0    0    0     0       0          0
+        dummy0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+          eth1:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+          eth0: 30256961222 28854236    0    0    0     0          0     14158 13755231063 19147341    0    0    0     0       0          0
+         bond0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+        """;
+
     /// <summary>A /proc and /sys of the NAS under a folder.</summary>
     public static TempFolder Root(string? stat = null, bool thermal = true)
     {
@@ -57,6 +67,14 @@ internal static class Qnap
         Write("proc/uptime", Uptime);
         Write("proc/mounts", Mounts);
         Write("etc/config/uLinux.conf", ULinux);
+        Write("proc/net/dev", NetDev);
+        // eth0 is up; eth1 is a card without a cable; lo, dummy0 and bond0 are no card at all.
+        Directory.CreateDirectory(Path.Combine(root.Path, "sys/class/net/eth0/device"));
+        Write("sys/class/net/eth0/operstate", "up\n");
+        Directory.CreateDirectory(Path.Combine(root.Path, "sys/class/net/eth1/device"));
+        Write("sys/class/net/eth1/operstate", "down\n");
+        Write("sys/class/net/lo/operstate", "unknown\n");
+        Write("sys/class/net/bond0/operstate", "down\n");
         if (thermal)
         {
             Write("sys/class/thermal/thermal_zone0/type", "cpu-thermal\n");
@@ -103,6 +121,42 @@ public sealed class LinuxVitalsTests
         Assert.Equal(["CPU", "GPU", "thermal_zone4", "System", "Disk 1"], reading.Temperatures.Select(t => t.Name));
         Assert.Equal(43.1, reading.Temperatures[0].Celsius);
         Assert.Equal(("Fan", 1460), (Assert.Single(reading.Fans).Name, reading.Fans[0].Rpm));
+        Assert.Equal(new NetworkTraffic("eth0", 0, 0), Assert.Single(reading.Networks)); // the same counters twice
+    }
+
+    [Fact]
+    public async Task Network_traffic_is_what_the_counters_moved_per_second()
+    {
+        using var root = Qnap.Root(thermal: false);
+        var time = new FakeTimeProvider();
+        var vitals = new LinuxVitals(root.Path, _ => null, time: time, firstInterval: TimeSpan.Zero);
+        await vitals.ReadAsync(TestContext.Current.CancellationToken);
+
+        // 50 MB in and 2.5 MB out over 5 s.
+        var dev = Qnap.NetDev.Replace("30256961222", "30306961222").Replace("13755231063", "13757731063");
+        File.WriteAllText(Path.Combine(root.Path, "proc/net/dev"), dev);
+        time.Advance(TimeSpan.FromSeconds(5));
+        var reading = await vitals.ReadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new NetworkTraffic("eth0", 10_000_000, 500_000), Assert.Single(reading.Networks));
+
+        // A Linux without /proc/net/dev (a container, say): no cards.
+        File.Delete(Path.Combine(root.Path, "proc/net/dev"));
+        time.Advance(TimeSpan.FromSeconds(5));
+        Assert.Empty((await vitals.ReadAsync(TestContext.Current.CancellationToken)).Networks);
+    }
+
+    [Fact]
+    public void Net_dev_lines_that_are_no_card_are_skipped()
+    {
+        var cards = LinuxVitals.ParseNetDev("""
+            Inter-|   Receive |  Transmit
+            eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+            short: 1 2 3
+            badrx: x 2 3 4 5 6 7 8 9 10
+            badtx: 1 2 3 4 5 6 7 8 -9 10
+            wlan0:7 0 0 0 0 0 0 0 8
+            """);
+        Assert.Equal([new TrafficCounters("eth0", 1, 9), new TrafficCounters("wlan0", 7, 8)], cards);
     }
 
     [Fact]
@@ -110,7 +164,7 @@ public sealed class LinuxVitalsTests
     {
         using var root = Qnap.Root(thermal: false);
         var time = new FakeTimeProvider();
-        var vitals = new LinuxVitals(root.Path, _ => null, time: time, firstCpuInterval: TimeSpan.Zero);
+        var vitals = new LinuxVitals(root.Path, _ => null, time: time, firstInterval: TimeSpan.Zero);
         await vitals.ReadAsync(TestContext.Current.CancellationToken);
 
         // 1000 more jiffies in total, 250 of them idle or waiting: 75 % busy.
@@ -161,7 +215,7 @@ public sealed class LinuxVitalsTests
         using var root = Qnap.Root(thermal: false);
         // On Windows the paths of /proc/mounts aren't drives: no volumes, and no exception either.
         File.WriteAllText(Path.Combine(root.Path, "proc/mounts"), $"/dev/sda1 {Path.GetPathRoot(root.Path)!.Replace('\\', '/')} ext4 rw 0 0\n/dev/sdb1 ::bad:: ext4 rw 0 0\n");
-        var reading = await new LinuxVitals(root.Path, time: new FakeTimeProvider(), firstCpuInterval: TimeSpan.Zero)
+        var reading = await new LinuxVitals(root.Path, time: new FakeTimeProvider(), firstInterval: TimeSpan.Zero)
             .ReadAsync(TestContext.Current.CancellationToken);
         Assert.Single(reading.Volumes);
         Assert.True(reading.Volumes[0].TotalBytes > 0);
@@ -269,6 +323,7 @@ public sealed class WindowsAgentTests
         Assert.True(reading.Uptime > TimeSpan.Zero);
         Assert.Contains(reading.Volumes, v => v.Name.StartsWith("C:", StringComparison.Ordinal));
         Assert.Empty(reading.Temperatures);
+        Assert.All(reading.Networks, n => Assert.True(n.ReceivedBytesPerSecond >= 0 && n.SentBytesPerSecond >= 0));
     }
 
     [Fact]
@@ -393,6 +448,43 @@ public sealed class AgentPartsTests
     }
 
     [Fact]
+    public async Task The_traffic_meter_measures_between_readings_and_not_too_often()
+    {
+        var time = new FakeTimeProvider();
+        var samples = new Queue<TrafficCounters[]>(
+        [
+            [new("a", 1000, 100), new("b", 0, 0)],
+            [new("a", 1000, 100), new("b", 0, 0), new("b", 999, 999)], // a name twice: the first counts
+            [new("a", 2000, 300), new("b", 50, 50)],
+            [new("a", 2500, 400), new("c", 10, 10)], // b is gone, c is new
+            [new("a", 100, 400), new("c", 5, 20)], // a was reset; c too, before it had a rate
+            [new("a", 600, 900), new("c", 15, 30)],
+        ]);
+        var meter = new TrafficMeter(() => samples.Dequeue(), time, TimeSpan.Zero);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal([new("a", 0, 0), new("b", 0, 0)], await meter.ReadAsync(ct)); // the first reading: two samples
+        Assert.Equal(2, (await meter.ReadAsync(ct)).Count); // within half a second: the same, no sample
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([new("a", 1000, 200), new("b", 50, 50)], await meter.ReadAsync(ct));
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([new NetworkTraffic("a", 500, 100)], await meter.ReadAsync(ct));
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal([new NetworkTraffic("a", 500, 100)], await meter.ReadAsync(ct)); // a's last rate stands; c has none yet
+        time.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal([new("a", 250, 250), new("c", 5, 5)], await meter.ReadAsync(ct));
+    }
+
+    [Fact]
+    public async Task The_first_traffic_reading_waits_for_an_interval_of_its_own()
+    {
+        var samples = new Queue<TrafficCounters[]>([[new("a", 0, 0)], [new("a", 0, 0)]]);
+        Assert.Equal([new NetworkTraffic("a", 0, 0)],
+            await new TrafficMeter(() => samples.Dequeue(), firstInterval: TimeSpan.FromMilliseconds(1)).ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await new TrafficMeter(() => []).ReadAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task The_first_cpu_reading_waits_for_an_interval_of_its_own()
     {
         var samples = new Queue<(ulong, ulong)>([(0, 0), (10, 20)]);
@@ -483,14 +575,57 @@ public sealed class AgentPartsTests
         Assert.StartsWith("Windows", mine.Os);
     }
 
+    [Fact]
+    public void Traffic_is_counted_on_physical_cards_that_are_up()
+    {
+        var counters = NetworkCards.Traffic(
+        [
+            new FakeInterface("Ethernet", "02-00-00-00-00-01", [], received: 1000, sent: 10),
+            new FakeInterface("vEthernet (WSL)", "00-15-5D-00-00-02", [], description: "Hyper-V Virtual Ethernet Adapter"),
+            new FakeInterface("Wi-Fi", "02-00-00-00-00-03", [], NetworkInterfaceType.Wireless80211, OperationalStatus.Down),
+            new FakeInterface("Loopback", "", [], NetworkInterfaceType.Loopback),
+            new FakeInterface("VPN", "", [], NetworkInterfaceType.Tunnel),
+            new FakeInterface("No MAC", "", []),
+            new FakeInterface("Zero MAC", "00-00-00-00-00-00", []),
+            new FakeInterface("USB", "02-00-00-00-00-04", [], NetworkInterfaceType.GigabitEthernet, received: 5, sent: 6),
+        ]);
+        Assert.Equal([new TrafficCounters("Ethernet", 1000, 10), new TrafficCounters("USB", 5, 6)], counters);
+    }
+
+    [Fact]
+    public async Task Windows_reports_the_traffic_of_its_cards()
+    {
+        var cards = new[] { new FakeInterface("Ethernet", "02-00-00-00-00-01", [], received: 1000, sent: 10) };
+        var reading = await new WindowsVitals(TimeProvider.System, () => [], () => cards).ReadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new NetworkTraffic("Ethernet", 0, 0), Assert.Single(reading.Networks));
+    }
+
     private sealed class FakeInterface(string name, string mac, string[] addresses, NetworkInterfaceType type = NetworkInterfaceType.Ethernet,
-        OperationalStatus status = OperationalStatus.Up) : NetworkInterface
+        OperationalStatus status = OperationalStatus.Up, string description = "A network card", long received = 0, long sent = 0) : NetworkInterface
     {
         public override string Name => name;
+        public override string Description => description;
+        public override IPInterfaceStatistics GetIPStatistics() => new FakeStatistics(received, sent);
         public override NetworkInterfaceType NetworkInterfaceType => type;
         public override OperationalStatus OperationalStatus => status;
         public override PhysicalAddress GetPhysicalAddress() => mac.Length == 0 ? PhysicalAddress.None : PhysicalAddress.Parse(mac);
         public override IPInterfaceProperties GetIPProperties() => new FakeProperties(addresses);
+    }
+
+    private sealed class FakeStatistics(long received, long sent) : IPInterfaceStatistics
+    {
+        public override long BytesReceived => received;
+        public override long BytesSent => sent;
+        public override long IncomingPacketsDiscarded => 0;
+        public override long IncomingPacketsWithErrors => 0;
+        public override long IncomingUnknownProtocolPackets => 0;
+        public override long NonUnicastPacketsReceived => 0;
+        public override long NonUnicastPacketsSent => 0;
+        public override long OutgoingPacketsDiscarded => 0;
+        public override long OutgoingPacketsWithErrors => 0;
+        public override long OutputQueueLength => 0;
+        public override long UnicastPacketsReceived => 0;
+        public override long UnicastPacketsSent => 0;
     }
 
     private sealed class FakeProperties(string[] addresses) : IPInterfaceProperties

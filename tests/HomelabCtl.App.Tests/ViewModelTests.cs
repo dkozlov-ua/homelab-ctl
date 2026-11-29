@@ -43,6 +43,7 @@ public sealed class DeviceViewModelTests : IAsyncLifetime
             Volumes = [new VolumeUsage("Volume 1", 1000, 50), new VolumeUsage("Volume 2", 1000, 500)],
             Temperatures = [new Temperature("CPU", 45.4)],
             Fans = [new FanSpeed("Fan", 1460)],
+            Networks = [new NetworkTraffic("eth0", 39_000_000, 512_500)],
         };
         var device = await _scene.RegisterAsync(_nas);
 
@@ -57,6 +58,7 @@ public sealed class DeviceViewModelTests : IAsyncLifetime
         Assert.Same(device.Volume("Volume 1"), device.Volume("Volume 1"));
         Assert.Equal(("45 °C", false, Tone.Neutral), (device.Temperature("CPU").Value, device.Temperature("CPU").HasBar, device.Temperature("CPU").Tone));
         Assert.Equal("1460 RPM", device.Fan("Fan").Value);
+        Assert.Equal(("↓ 312 Mbit/s", "↑ 4.1 Mbit/s", false), (device.Network("eth0").Value, device.Network("eth0").Detail, device.Network("eth0").HasBar));
         Assert.Equal(("—", "Not reported", false), (device.Volume("Volume 9").Value, device.Volume("Volume 9").Detail, device.Volume("Volume 9").IsReported));
         Assert.Equal(("NAS", true), (device.KindText, device.IsNas));
         Assert.Equal("24:5E:BE:61:BE:FB", device.MacText);
@@ -67,6 +69,7 @@ public sealed class DeviceViewModelTests : IAsyncLifetime
         _nas.Vitals = () => new Vitals { Timestamp = DateTimeOffset.Now, Volumes = [new VolumeUsage("Volume 1", 1000, 900)] };
         await _scene.Homelab.Monitor("nas")!.PollAsync();
         Assert.Equal((false, false, false, false), (device.Cpu.IsReported, device.Memory.IsReported, device.Temperature("CPU").IsReported, device.Fan("Fan").IsReported));
+        Assert.Equal(("—", "Not reported"), (device.Network("eth0").Value, device.Network("eth0").Detail));
         Assert.Equal((true, false), (device.Volume("Volume 1").IsReported, device.Volume("Volume 2").IsReported));
         Assert.Equal(("—", "Not reported", 0, Tone.Neutral), (device.Cpu.Value, device.Cpu.Detail, device.Cpu.Percent, device.Cpu.Tone));
         Assert.Equal("QTS 5.2.11 · up 0 m", device.Detail);
@@ -237,6 +240,7 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         Volumes = [.. volumes.Select(v => new VolumeUsage(v, 1000, 500))],
         Temperatures = [new Temperature("CPU", 45)],
         Fans = [new FanSpeed("Fan", 1460)],
+        Networks = [new NetworkTraffic("eth0", 0, 0)],
     };
 
     [Fact]
@@ -250,12 +254,13 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         Assert.False(Dashboard.IsEmpty);
         var group = Assert.Single(Dashboard.Sections);
         Assert.Equal(("NAS", true, false, true), (group.Name, group.IsGroup, group.IsEmpty, group.IsExpanded));
-        Assert.Equal(["NAS", "CPU", "Memory", "Volume 1", "CPU", "Fan", "NAS", "NAS", "NAS"], group.Widgets.Select(w => w.Title));
-        Assert.Equal(["Online", "NAS", "NAS", "NAS", "NAS · temperature", "NAS · fan", "Online"], group.Widgets.Take(7).Select(w => w.Subtitle));
-        Assert.Equal(["NAS · State", "NAS · CPU", "NAS · Memory", "NAS · Volume 1", "NAS · CPU temperature", "NAS · Fan speed", "NAS · Wake up button"],
-            group.Widgets.Take(7).Select(w => w.Label));
+        Assert.Equal(["NAS", "CPU", "Memory", "Volume 1", "CPU", "Fan", "eth0", "NAS", "NAS", "NAS"], group.Widgets.Select(w => w.Title));
+        Assert.Equal(["Online", "NAS", "NAS", "NAS", "NAS · temperature", "NAS · fan", "NAS · network", "Online"], group.Widgets.Take(8).Select(w => w.Subtitle));
+        Assert.Equal(
+            ["NAS · State", "NAS · CPU", "NAS · Memory", "NAS · Volume 1", "NAS · CPU temperature", "NAS · Fan speed", "NAS · eth0 traffic", "NAS · Wake up button"],
+            group.Widgets.Take(8).Select(w => w.Label));
         Assert.All(group.Widgets, w => Assert.Equal((w.Title, w.Subtitle, true, true), (w.ShownTitle, w.ShownSubtitle, w.ShowsTitle, w.ShowsSubtitle)));
-        Assert.Equal([2, 1, 1, 1, 1, 1, 1, 1, 1], group.Widgets.Select(w => w.Width));
+        Assert.Equal([2, 1, 1, 1, 1, 1, 1, 1, 1, 1], group.Widgets.Select(w => w.Width));
 
         var state = Assert.IsType<DeviceStateWidget>(group.Widgets[0]);
         Assert.Same(device, state.Device);
@@ -264,10 +269,11 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         Assert.Same(device.Volume("Volume 1"), ((MeterWidget)group.Widgets[3]).Meter);
         Assert.Same(device.Temperature("CPU"), ((MeterWidget)group.Widgets[4]).Meter);
         Assert.Same(device.Fan("Fan"), ((MeterWidget)group.Widgets[5]).Meter);
-        var wake = Assert.IsType<CommandWidget>(group.Widgets[6]);
+        Assert.Same(device.Network("eth0"), ((MeterWidget)group.Widgets[6]).Meter);
+        var wake = Assert.IsType<CommandWidget>(group.Widgets[7]);
         Assert.Equal((true, "Wake up"), (wake.IsAccent, wake.Button));
         Assert.Same(device.WakeCommand, wake.Command);
-        var shutdown = (CommandWidget)group.Widgets[7];
+        var shutdown = (CommandWidget)group.Widgets[8];
         Assert.False(shutdown.IsAccent);
         Assert.Same(device.Button(PowerAction.Shutdown).Command, shutdown.Command);
         Assert.False(state.IsSpacer);
@@ -276,7 +282,7 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         agent.Vitals = () => Full("Volume 1", "Volume 2");
         await _scene.Homelab.Monitor("nas")!.PollAsync();
         Assert.Equal(["Volume 1", "Volume 2"], _scene.Homelab.Device("nas")!.Sensors!.Volumes);
-        Assert.Equal(9, group.Widgets.Count);
+        Assert.Equal(10, group.Widgets.Count);
 
         // Renamed: its widgets say so; the group keeps its own name.
         _scene.Homelab.RenameDevice("nas", "Storage");
@@ -304,7 +310,8 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         Assert.Equal("Spacer", Dashboard.SelectedSource!.Label); // the choice stays
         Dashboard.SelectedSource = Dashboard.Sources[0];
         Assert.Equal(
-            ["State", "CPU", "Memory", "C:", "CPU temperature", "Fan speed", "Wake up button", "Shut down button", "Restart button", "Sleep button", "Hibernate button"],
+            ["State", "CPU", "Memory", "C:", "CPU temperature", "Fan speed", "eth0 traffic", "Wake up button", "Shut down button", "Restart button", "Sleep button",
+                "Hibernate button"],
             Dashboard.Items.Select(i => i.Label));
         Assert.Equal(["No group", "PC"], Dashboard.Groups.Select(g => g.Label));
 

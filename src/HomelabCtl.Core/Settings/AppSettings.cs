@@ -11,7 +11,7 @@ namespace HomelabCtl.Settings;
 /// <param name="Mac">For Wake-on-LAN: the MAC address of the card the agent was heard through.</param>
 /// <param name="Address">Where the agent was last heard: where to look when it isn't heard now, and where the wake-up packet's broadcast goes.</param>
 /// <param name="Actions">What the device can do, as its agent last said.</param>
-/// <param name="Sensors">Its volumes, temperatures and fans, as it last reported them; null until it has been read.</param>
+/// <param name="Sensors">Its volumes, temperatures, fans and network cards, as it last reported them; null until it has been read.</param>
 public sealed record DeviceSettings(
     string Id,
     string Name,
@@ -27,15 +27,25 @@ public sealed record DeviceSettings(
     public IReadOnlyList<PowerAction> PowerActions => Actions ?? [];
 }
 
-/// <summary>The names of what a device reports: its volumes, temperatures and fans (e.g. "Volume 1", "CPU", "Fan").</summary>
-public sealed record SensorNames(IReadOnlyList<string> Volumes, IReadOnlyList<string> Temperatures, IReadOnlyList<string> Fans)
+/// <summary>
+/// The names of what a device reports: its volumes, temperatures, fans and network cards (e.g. "Volume 1", "CPU",
+/// "Fan", "eth0").
+/// </summary>
+/// <param name="Networks">Null in the settings of before 0.2; empty from an agent of before 0.2.</param>
+public sealed record SensorNames(IReadOnlyList<string> Volumes, IReadOnlyList<string> Temperatures, IReadOnlyList<string> Fans,
+    IReadOnlyList<string>? Networks = null)
 {
     public static SensorNames Of(Vitals vitals) =>
-        new([.. vitals.Volumes.Select(v => v.Name)], [.. vitals.Temperatures.Select(t => t.Name)], [.. vitals.Fans.Select(f => f.Name)]);
+        new([.. vitals.Volumes.Select(v => v.Name)], [.. vitals.Temperatures.Select(t => t.Name)], [.. vitals.Fans.Select(f => f.Name)],
+            [.. vitals.Networks.Select(n => n.Name)]);
+
+    /// <summary>The device has said what network cards it has: its agent is 0.2 or later (every device has one).</summary>
+    public bool HasNetworks => Networks is { Count: > 0 };
 
     /// <summary>The same names, in the same order.</summary>
     public bool Matches(SensorNames? other) =>
-        other is not null && Volumes.SequenceEqual(other.Volumes) && Temperatures.SequenceEqual(other.Temperatures) && Fans.SequenceEqual(other.Fans);
+        other is not null && Volumes.SequenceEqual(other.Volumes) && Temperatures.SequenceEqual(other.Temperatures) && Fans.SequenceEqual(other.Fans)
+        && (Networks ?? []).SequenceEqual(other.Networks ?? []);
 }
 
 /// <summary>The app's settings, saved in settings.json (<see cref="SettingsStore"/>).</summary>

@@ -232,8 +232,9 @@ public sealed class Homelab : IAsyncDisposable
 
     /// <summary>
     /// What a device reported (its vitals, read on the thread that changes the settings): the names of its volumes,
-    /// temperatures and fans are kept, to add widgets for while it is off. The first time, it gets a widget for each,
-    /// after its other stats.
+    /// temperatures, fans and network cards are kept, to add widgets for while it is off. The first time, it gets a
+    /// widget for each, after its other stats; so do its network cards the first time it reports them (its agent was
+    /// updated to one that does).
     /// </summary>
     public void NoteSensors(string deviceId, Vitals vitals)
     {
@@ -242,9 +243,10 @@ public sealed class Homelab : IAsyncDisposable
             if (Device(deviceId) is not { } device) return;
             var names = SensorNames.Of(vitals);
             if (names.Matches(device.Sensors)) return;
-            var widgets = device.Sensors is not null ? Settings.Widgets
-                : Dashboard.InsertAfter(Settings.Widgets, w => w.Target == deviceId && w.Kind is WidgetKind.State or WidgetKind.Cpu or WidgetKind.Memory,
-                    Dashboard.SensorWidgets(deviceId, names, NewId));
+            var added = device.Sensors is null ? Dashboard.SensorWidgets(deviceId, names, NewId)
+                : device.Sensors.HasNetworks ? [] : Dashboard.NetworkWidgets(deviceId, names, NewId);
+            var widgets = Dashboard.InsertAfter(Settings.Widgets, w => w.Target == deviceId && w.Kind is >= WidgetKind.State and <= WidgetKind.Network,
+                added);
             Save(Settings with { Devices = [.. Settings.Devices.Select(d => d.Id == deviceId ? d with { Sensors = names } : d)], Widgets = widgets });
         }
     }

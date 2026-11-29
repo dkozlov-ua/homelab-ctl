@@ -595,13 +595,15 @@ public sealed class HomelabTests : IAsyncDisposable
             Volumes = [new VolumeUsage("Volume 1", 1, 1)],
             Temperatures = [new Temperature("CPU", 40)],
             Fans = [new FanSpeed("Fan", 1000)],
+            Networks = [new NetworkTraffic("eth0", 0, 0)],
         };
         Assert.Null(device.Sensors);
         _homelab.NoteSensors(device.Id, vitals);
         var group = _homelab.Settings.Widgets[0].Widgets!;
-        Assert.Equal([WidgetKind.State, WidgetKind.Cpu, WidgetKind.Memory, WidgetKind.Volume, WidgetKind.Temperature, WidgetKind.Fan, WidgetKind.Wake],
-            group.Take(7).Select(w => w.Kind));
-        Assert.Equal(["Volume 1", "CPU", "Fan"], group.Skip(3).Take(3).Select(w => w.Name));
+        Assert.Equal(
+            [WidgetKind.State, WidgetKind.Cpu, WidgetKind.Memory, WidgetKind.Volume, WidgetKind.Temperature, WidgetKind.Fan, WidgetKind.Network, WidgetKind.Wake],
+            group.Take(8).Select(w => w.Kind));
+        Assert.Equal(["Volume 1", "CPU", "Fan", "eth0"], group.Skip(3).Take(4).Select(w => w.Name));
         Assert.Equal(["Volume 1"], _homelab.Device(device.Id)!.Sensors!.Volumes);
 
         // The same again: nothing saved. Another volume: kept, no widget by itself.
@@ -631,7 +633,37 @@ public sealed class HomelabTests : IAsyncDisposable
         var memory = _homelab.Settings.Widgets[2].Widgets!.Single(w => w.Kind == WidgetKind.Memory);
         _homelab.MoveWidget(memory.Id, null, int.MaxValue); // the last of its stats
         _homelab.NoteSensors(other.Id, vitals);
-        Assert.Equal([memory.Id, "Volume 1", "CPU", "Fan"], _homelab.Settings.Widgets.TakeLast(4).Select(w => w.Name ?? w.Id));
+        Assert.Equal([memory.Id, "Volume 1", "CPU", "Fan", "eth0"], _homelab.Settings.Widgets.TakeLast(5).Select(w => w.Name ?? w.Id));
+    }
+
+    [Fact]
+    public void Network_cards_get_their_widgets_once_the_agent_reports_them()
+    {
+        // Read by an agent of before 0.2: no cards. Then by one of 0.2: its cards join the other stats, once.
+        var device = _homelab.AddDevice(new(Sample.Info(), IPAddress.Loopback, 1, default));
+        var old = new Vitals { Timestamp = DateTimeOffset.Now, Volumes = [new VolumeUsage("Volume 1", 1, 1)] };
+        _homelab.NoteSensors(device.Id, old);
+        Assert.Empty(_homelab.Device(device.Id)!.Sensors!.Networks!);
+        var changes = 0;
+        _homelab.SettingsChanged += () => changes++;
+        _homelab.NoteSensors(device.Id, old with { Networks = [] });
+        Assert.Equal(0, changes);
+
+        var updated = old with { Networks = [new NetworkTraffic("eth0", 0, 0), new NetworkTraffic("eth1", 0, 0)] };
+        _homelab.NoteSensors(device.Id, updated);
+        var group = _homelab.Settings.Widgets[0].Widgets!;
+        Assert.Equal([WidgetKind.Volume, WidgetKind.Network, WidgetKind.Network, WidgetKind.Wake], group.Skip(3).Take(4).Select(w => w.Kind));
+        Assert.Equal(["eth0", "eth1"], _homelab.Device(device.Id)!.Sensors!.Networks);
+
+        // Removed, they don't come back as the cards change.
+        foreach (var w in group.Where(w => w.Kind == WidgetKind.Network)) _homelab.RemoveWidget(w.Id);
+        _homelab.NoteSensors(device.Id, old with { Networks = [new NetworkTraffic("eth0", 0, 0)] });
+        Assert.DoesNotContain(_homelab.Settings.Widgets[0].Widgets!, w => w.Kind == WidgetKind.Network);
+        Assert.Equal(["eth0"], _homelab.Device(device.Id)!.Sensors!.Networks);
+
+        // Settings of before 0.2 have no cards at all; a card's widget needs its name.
+        Assert.False(new SensorNames([], [], []).HasNetworks);
+        Assert.Empty(Dashboard.NetworkWidgets(device.Id, new SensorNames([], [], []), () => "id"));
     }
 
     [Fact]
@@ -796,6 +828,7 @@ public sealed class SettingsStoreTests
                     { "Id": "v-nameless", "Kind": "Volume", "Target": "nas" },
                     { "Id": "t-nameless", "Kind": "Temperature", "Target": "nas" },
                     { "Id": "f-nameless", "Kind": "Fan", "Target": "nas" },
+                    { "Id": "n-nameless", "Kind": "Network", "Target": "nas" },
                     { "Id": "p", "Kind": "Power", "Target": "nas", "Action": "Restart" },
                     { "Id": "p-actionless", "Kind": "Power", "Target": "nas" },
                     { "Id": "nested", "Kind": "Group", "Widgets": [] },
@@ -840,5 +873,8 @@ public sealed class SettingsStoreTests
         Assert.False(names.Matches(new SensorNames(["B", "A"], ["T"], ["F"])));
         Assert.False(names.Matches(new SensorNames(["A", "B"], [], ["F"])));
         Assert.False(names.Matches(new SensorNames(["A", "B"], ["T"], [])));
+        Assert.True(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], []))); // none, as before 0.2
+        Assert.False(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], ["eth0"])));
+        Assert.True((names with { Networks = ["eth0"] }).Matches(new SensorNames(["A", "B"], ["T"], ["F"], ["eth0"])));
     }
 }

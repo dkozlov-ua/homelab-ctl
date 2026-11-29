@@ -268,12 +268,12 @@ public sealed class AgentEdgeTests
     {
         using var root = Qnap.Root(thermal: false);
         File.WriteAllText(Path.Combine(root.Path, "proc/meminfo"), "MemTotal:        3978616 kB\n");
-        var reading = await new LinuxVitals(root.Path, _ => null, firstCpuInterval: TimeSpan.Zero).ReadAsync(TestContext.Current.CancellationToken);
+        var reading = await new LinuxVitals(root.Path, _ => null, firstInterval: TimeSpan.Zero).ReadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(3978616L * 1024, reading.MemoryTotalBytes);
         Assert.Null(reading.MemoryUsedBytes);
 
         File.WriteAllText(Path.Combine(root.Path, "proc/meminfo"), "");
-        Assert.Null((await new LinuxVitals(root.Path, _ => null, firstCpuInterval: TimeSpan.Zero).ReadAsync(TestContext.Current.CancellationToken)).MemoryTotalBytes);
+        Assert.Null((await new LinuxVitals(root.Path, _ => null, firstInterval: TimeSpan.Zero).ReadAsync(TestContext.Current.CancellationToken)).MemoryTotalBytes);
     }
 
     [Fact]

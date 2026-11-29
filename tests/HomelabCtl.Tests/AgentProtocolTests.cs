@@ -55,6 +55,7 @@ public sealed class AgentProtocolTests : IDisposable
             Volumes = [new VolumeUsage("Volume 1", 1000, 250)],
             Temperatures = [new Temperature("CPU", 43.1)],
             Fans = [new FanSpeed("Fan", 1460)],
+            Networks = [new NetworkTraffic("eth0", 1_250_000, 62_500)],
         };
         var vitals = await client.StatusAsync(ct);
         Assert.Equal(TimeSpan.FromHours(30), vitals.Uptime);
@@ -62,6 +63,7 @@ public sealed class AgentProtocolTests : IDisposable
         Assert.Equal(75, Assert.Single(vitals.Volumes).UsedPercent);
         Assert.Equal(43.1, Assert.Single(vitals.Temperatures).Celsius);
         Assert.Equal(1460, Assert.Single(vitals.Fans).Rpm);
+        Assert.Equal(new NetworkTraffic("eth0", 1_250_000, 62_500), Assert.Single(vitals.Networks));
 
         Assert.Contains(Logged(), l => l.StartsWith("PHONE (127.0.0.1) connected", StringComparison.Ordinal));
     }
@@ -242,6 +244,14 @@ public sealed class AgentProtocolTests : IDisposable
         Assert.Equal("409 GB", Words.Bytes(438_847_078_400));
         Assert.Equal("8.9 TB", Words.Bytes(9_785_653_985_280));
         Assert.Equal("2048 PB", Words.Bytes(long.MaxValue / 4));
+        Assert.Equal("0 bit/s", Words.BitRate(-1));
+        Assert.Equal("800 bit/s", Words.BitRate(100));
+        Assert.Equal("1 kbit/s", Words.BitRate(124.99)); // 999.9 bit/s
+        Assert.Equal("12.4 Mbit/s", Words.BitRate(1_550_000));
+        Assert.Equal("100 Mbit/s", Words.BitRate(12_496_000)); // 99.97
+        Assert.Equal("312 Mbit/s", Words.BitRate(39_000_000));
+        Assert.Equal("1 Gbit/s", Words.BitRate(125_000_000));
+        Assert.Equal("8000 Tbit/s", Words.BitRate(1e15));
     }
 
     [Fact]

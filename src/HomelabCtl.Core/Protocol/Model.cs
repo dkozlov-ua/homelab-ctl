@@ -50,6 +50,10 @@ public sealed record Temperature(string Name, double Celsius);
 /// <summary>A fan the device reports.</summary>
 public sealed record FanSpeed(string Name, int Rpm);
 
+/// <summary>How fast a network card of the device receives and sends, since the previous reading.</summary>
+/// <param name="Name">As the device names it, e.g. "Ethernet" or "eth0".</param>
+public sealed record NetworkTraffic(string Name, double ReceivedBytesPerSecond, double SentBytesPerSecond);
+
 /// <summary>A device's state as its agent reads it. A value the device doesn't report is null, or the list is empty.</summary>
 public sealed record Vitals
 {
@@ -70,4 +74,7 @@ public sealed record Vitals
     public IReadOnlyList<VolumeUsage> Volumes { get; init; } = [];
     public IReadOnlyList<Temperature> Temperatures { get; init; } = [];
     public IReadOnlyList<FanSpeed> Fans { get; init; } = [];
+
+    /// <summary>The device's physical network cards that are up; agents before 0.2 report none.</summary>
+    public IReadOnlyList<NetworkTraffic> Networks { get; init; } = [];
 }

@@ -67,7 +67,7 @@ public sealed class DeviceStateWidget(WidgetSettings settings, DeviceViewModel d
     public override string Label => $"{Device.Name} · State";
 }
 
-/// <summary>A device's value: CPU, memory, a volume, a temperature, a fan.</summary>
+/// <summary>A device's value: CPU, memory, a volume, a temperature, a fan, a network card.</summary>
 public sealed class MeterWidget(WidgetSettings settings, DeviceViewModel device, MeterViewModel meter, DashboardViewModel dashboard)
     : WidgetViewModel(settings, dashboard)
 {
@@ -79,6 +79,7 @@ public sealed class MeterWidget(WidgetSettings settings, DeviceViewModel device,
     {
         WidgetKind.Temperature => $"{Device.Name} · temperature",
         WidgetKind.Fan => $"{Device.Name} · fan",
+        WidgetKind.Network => $"{Device.Name} · network",
         _ => Device.Name,
     };
 
@@ -86,6 +87,7 @@ public sealed class MeterWidget(WidgetSettings settings, DeviceViewModel device,
     {
         WidgetKind.Temperature => $"{Device.Name} · {Meter.Name} temperature",
         WidgetKind.Fan => $"{Device.Name} · {Meter.Name} speed",
+        WidgetKind.Network => $"{Device.Name} · {Meter.Name} traffic",
         _ => $"{Device.Name} · {Meter.Name}",
     };
 }

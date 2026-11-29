@@ -3,15 +3,16 @@
 <img src="tools/app-icon-preview.png" alt="App icon" height="64">
 
 Watch and control the PCs, the NAS and the UPSes of a homelab from Windows or an Android phone: a dashboard of
-widgets that shows whether each device is on and how it is doing (CPU, memory, volumes, temperatures, fans), turns it
-off, restarts it, puts it to sleep, or wakes it up with Wake-on-LAN, and shows the UPSes that
+widgets that shows whether each device is on and how it is doing (CPU, memory, volumes, temperatures, fans, network
+traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-on-LAN, and shows the UPSes that
 [UPS Tools](https://github.com/dkozlov-ua/ups-tools) watches.
 
 - **Dashboard**: a grid of small widgets, **one for each value or button** of a device or a UPS, in **groups** (a
   heading each, collapsible) or in none. As many columns as fit (two on a phone held upright); a widget takes 1–4
   columns and 1–3 rows.
   - **A device's**: its *state* (on or off, OS and uptime; off: when it was last seen), *CPU*, *Memory*, each
-    *volume* (amber past 80 %, red past 90 %), each *temperature* and each *fan* it reports; and its buttons, one
+    *volume* (amber past 80 %, red past 90 %), each *temperature* and each *fan* it reports, each *network card*
+    (what it receives and sends, in bits per second: "↓ 312 Mbit/s", "↑ 4.1 Mbit/s"); and its buttons, one
     widget each: *Wake up*, *Shut down*, *Restart*, *Sleep*, *Hibernate*, as the device can (a NAS: shut down and
     restart). Each asks first; on a PC, *Close apps even with unsaved work* keeps an app nobody is there to answer
     from holding the shutdown up. The widgets follow what happens: *Waking up…* until the agent answers (up to 5
@@ -25,9 +26,10 @@ off, restarts it, puts it to sleep, or wakes it up with Wake-on-LAN, and shows t
     and second line can be given text of their own, or hidden (the status dot stays). A group is renamed,
     moved and removed (with its widgets) from its heading. Every change is saved at once.
 - **Devices**: the agents heard on the network show up on their own (**Add** registers one, with a group of its
-  widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures and fans join them once it
-  has been read); rename or forget a registered device. A device keeps its MAC address and last address while it is
-  off, for Wake-on-LAN. Agents that have another homelab code are named, so that their code can be fixed.
+  widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures, fans and network cards join
+  them once it has been read, and its network cards also once its agent is updated to one that reports them); rename
+  or forget a registered device. A device keeps its MAC address and last address while it is off, for Wake-on-LAN.
+  Agents that have another homelab code are named, so that their code can be fixed.
 - **UPS Tools**: with the sharing code of your UPS Tools PCs, the app reads their UPSes as they share them with each
   other, as a member of their mesh that **only listens**: it never connects to a UPS over Bluetooth, never announces
   itself, and can't change which PC is connected to a UPS (see [UPS Tools](#ups-tools)).
@@ -41,11 +43,13 @@ off, restarts it, puts it to sleep, or wakes it up with Wake-on-LAN, and shows t
 
 | Device | Status | Controls | Agent |
 |---|---|---|---|
-| Windows 10/11 PC | CPU, memory, uptime, fixed drives | Shut down, restart, sleep, hibernate (as the PC can), Wake-on-LAN | A Windows service (its own setup) |
-| QNAP NAS with QTS on ARM64 (TS-x33: TS-133, TS-233, TS-433) | CPU, memory, uptime, data volumes, CPU/GPU, system and disk temperatures, fans | Shut down, restart, Wake-on-LAN | Started by QTS's autorun.sh (see [QNAP NAS](#qnap-nas)) |
-| Other Linux | CPU, memory, uptime, filesystems on disks, thermal zones | Shut down, restart, Wake-on-LAN | Runs as root; no setup yet (see [Development](#development)) |
+| Windows 10/11 PC | CPU, memory, uptime, fixed drives, network traffic | Shut down, restart, sleep, hibernate (as the PC can), Wake-on-LAN | A Windows service (its own setup) |
+| QNAP NAS with QTS on ARM64 (TS-x33: TS-133, TS-233, TS-433) | CPU, memory, uptime, data volumes, CPU/GPU, system and disk temperatures, fans, network traffic | Shut down, restart, Wake-on-LAN | Started by QTS's autorun.sh (see [QNAP NAS](#qnap-nas)) |
+| Other Linux | CPU, memory, uptime, filesystems on disks, thermal zones, network traffic | Shut down, restart, Wake-on-LAN | Runs as root; no setup yet (see [Development](#development)) |
 
-Windows has no API for temperatures or fans without a kernel driver, so the agent doesn't report them there. Tested
+Windows has no API for temperatures or fans without a kernel driver, so the agent doesn't report them there. Network
+traffic is that of the physical cards that are up: not loopback, VPN tunnels, bridges, bonds, or virtual adapters
+(Hyper-V's for WSL, VMware's, VirtualBox's, Docker's). Tested
 with a QNAP TS-433 (QTS 5.2.11) and Windows 11 Pro 25H2.
 
 ## How it fits together
