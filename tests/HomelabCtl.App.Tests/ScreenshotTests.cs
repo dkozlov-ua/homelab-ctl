@@ -120,6 +120,15 @@ public sealed class ScreenshotTests
         Assert.True(File.Exists(Capture(window, "phone")));
         scene.ViewModel.SelectedTab = 1;
         Assert.True(File.Exists(Capture(window, "phone-devices")));
+
+        // The PC's buttons half a row high: two in each cell.
+        (window.Width, window.Height, scene.ViewModel.SelectedTab) = (1180, 1500, 0);
+        foreach (var button in Dashboard.All(scene.Homelab.Settings.Widgets).Where(w => w is { Target: "pc", IsButton: true }).ToList())
+            scene.Homelab.ResizeWidget(button.Id, 1, WidgetSettings.HalfHeight);
+        Assert.True(File.Exists(Capture(window, "dashboard-half-buttons")));
+        scene.ViewModel.Dashboard.IsEditing = true;
+        scene.ViewModel.Dashboard.Select(scene.ViewModel.Dashboard.Sections[1].Widgets.First(w => w.IsHalf));
+        Assert.True(File.Exists(Capture(window, "dashboard-half-buttons-editing")));
         window.Close();
     }
 }

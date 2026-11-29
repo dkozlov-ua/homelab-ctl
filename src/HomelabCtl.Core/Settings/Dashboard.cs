@@ -61,6 +61,12 @@ public sealed record WidgetSettings(string Id, WidgetKind Kind, string? Target =
     public const int MaxWidth = 4;
     public const int MaxHeight = 3;
 
+    /// <summary>
+    /// A <see cref="Height"/> of half a row, which only a button can have: it shows its button and nothing else, and
+    /// two such buttons in a row, as wide as each other, share a cell, one above the other.
+    /// </summary>
+    public const int HalfHeight = 0;
+
     /// <summary>The volume, temperature, fan or network card, as the device names it.</summary>
     public string? Name { get; init; }
 
@@ -70,7 +76,7 @@ public sealed record WidgetSettings(string Id, WidgetKind Kind, string? Target =
     /// <summary>In columns of the dashboard's grid (1 to <see cref="MaxWidth"/>).</summary>
     public int Width { get; init; } = 1;
 
-    /// <summary>In rows of the dashboard's grid (1 to <see cref="MaxHeight"/>).</summary>
+    /// <summary>In rows of the dashboard's grid (<see cref="MinHeight"/> to <see cref="MaxHeight"/>; <see cref="HalfHeight"/>: half a row).</summary>
     public int Height { get; init; } = 1;
 
     /// <summary>A group shown as its heading only.</summary>
@@ -97,6 +103,14 @@ public sealed record WidgetSettings(string Id, WidgetKind Kind, string? Target =
     public bool IsDeviceWidget => Kind is >= WidgetKind.State and <= WidgetKind.Power;
 
     public bool IsUpsWidget => Kind is >= WidgetKind.UpsState;
+
+    /// <summary>A Wake up or power button: it can be half a row high (<see cref="HalfHeight"/>).</summary>
+    public bool IsButton => Kind is WidgetKind.Wake or WidgetKind.Power;
+
+    /// <summary>As short as it can be: half a row for a button, a row for the others.</summary>
+    public int MinHeight => IsButton ? HalfHeight : 1;
+
+    public bool IsHalf => Height == HalfHeight;
 }
 
 /// <summary>
@@ -198,7 +212,7 @@ public static class Dashboard
     /// <summary>
     /// What was read, made consistent: the widgets of before 0.2 made today's (a group for each device and one for
     /// the UPSes), no widget of a device that isn't registered or missing what it shows, no groups in groups, no
-    /// ID twice, sizes within bounds.
+    /// ID twice, sizes within bounds (half a row for buttons only).
     /// </summary>
     internal static IReadOnlyList<WidgetSettings> Sanitize(IReadOnlyList<WidgetSettings>? widgets, IReadOnlyList<DeviceSettings> devices)
     {
@@ -219,7 +233,7 @@ public static class Dashboard
         WidgetSettings Bounded(WidgetSettings w) => w with
         {
             Width = Math.Clamp(w.Width, 1, WidgetSettings.MaxWidth),
-            Height = Math.Clamp(w.Height, 1, WidgetSettings.MaxHeight),
+            Height = Math.Clamp(w.Height, w.MinHeight, WidgetSettings.MaxHeight),
             Title = w.IsGroup ? w.Title ?? "Group" : w.Title,
             TitleText = WidgetSettings.Text(w.TitleText),
             SubtitleText = WidgetSettings.Text(w.SubtitleText),

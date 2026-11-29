@@ -320,14 +320,15 @@ public sealed class Homelab : IAsyncDisposable
         }
     }
 
-    /// <summary>Resizes a widget, in columns and rows of the grid (kept within bounds).</summary>
+    /// <summary>Resizes a widget, in columns and rows of the grid (kept within bounds: a button can be half a row high).</summary>
     public void ResizeWidget(string widgetId, int width, int height)
     {
         lock (_settings)
         {
+            if (Dashboard.Find(Settings.Widgets, widgetId) is not { } widget) return;
             width = Math.Clamp(width, 1, WidgetSettings.MaxWidth);
-            height = Math.Clamp(height, 1, WidgetSettings.MaxHeight);
-            if (Dashboard.Find(Settings.Widgets, widgetId) is not { } widget || (widget.Width, widget.Height) == (width, height)) return;
+            height = Math.Clamp(height, widget.MinHeight, WidgetSettings.MaxHeight);
+            if ((widget.Width, widget.Height) == (width, height)) return;
             Save(Settings with { Widgets = Dashboard.Change(Settings.Widgets, widgetId, w => w with { Width = width, Height = height }) });
         }
     }

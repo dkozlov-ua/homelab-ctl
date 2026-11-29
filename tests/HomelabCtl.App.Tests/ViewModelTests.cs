@@ -440,6 +440,21 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         while (Dashboard.ShorterCommand.CanExecute(null)) Dashboard.ShorterCommand.Execute(null);
         Assert.Equal("1 × 1", Dashboard.SizeText);
 
+        // A button is as short as half a row: then it has no heading to retitle.
+        var wake = nas.Widgets.Single(w => w is CommandWidget { Button: "Wake up" });
+        Dashboard.Select(wake);
+        Assert.True(Dashboard.HasHeading);
+        Dashboard.ShorterCommand.Execute(null);
+        Assert.Equal(("1 × ½", true, false, false), (Dashboard.SizeText, wake.IsHalf, Dashboard.HasHeading, Dashboard.ShorterCommand.CanExecute(null)));
+        Assert.True(Find(wake.Id).IsHalf);
+        Dashboard.TallerCommand.Execute(null);
+        Assert.Equal(("1 × 1", false, true), (Dashboard.SizeText, wake.IsHalf, Dashboard.HasHeading));
+        Dashboard.ResizeTo(wake, 1, -5);
+        Assert.Equal("1 × ½", Dashboard.SizeText);
+        Dashboard.ResizeTo(cpu, 1, -5);
+        Assert.Equal(1, cpu.Height);
+        Dashboard.Select(cpu);
+
         // Into another group (at its end), into none (at the end of the dashboard); the same view model throughout.
         Dashboard.SelectedInto = Dashboard.Groups.Single(g => g.Label == "PC");
         Assert.Same(cpu, pc.Widgets[^1]);

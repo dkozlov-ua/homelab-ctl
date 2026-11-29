@@ -46,17 +46,19 @@
             </StackPanel>
         </DataTemplate>
 
-        <!-- A device's button. -->
+        <!-- A device's button; half a row high, the button only (in the middle: App.axaml). -->
         <DataTemplate DataType="vm:CommandWidget">
             <DockPanel>
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto">
-                    <PathIcon Classes="kind" Data="{StaticResource IconPower}" IsVisible="{Binding ShowsTitle}" />
-                    <TextBlock Grid.Column="1" Classes="title one" Text="{Binding ShownTitle}" IsVisible="{Binding ShowsTitle}" />
-                    <Ellipse Grid.Column="2" Classes="dot end" views:Toned.Tone="{Binding Device.StateTone}" ToolTip.Tip="{Binding Device.StateText}" />
-                </Grid>
-                <TextBlock DockPanel.Dock="Top" Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
-                <Button Content="{Binding Button}" Command="{Binding Command}" Classes.accent="{Binding IsAccent}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Bottom" />
+                <StackPanel DockPanel.Dock="Top" IsVisible="{Binding !IsHalf}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <PathIcon Classes="kind" Data="{StaticResource IconPower}" IsVisible="{Binding ShowsTitle}" />
+                        <TextBlock Grid.Column="1" Classes="title one" Text="{Binding ShownTitle}" IsVisible="{Binding ShowsTitle}" />
+                        <Ellipse Grid.Column="2" Classes="dot end" views:Toned.Tone="{Binding Device.StateTone}" ToolTip.Tip="{Binding Device.StateText}" />
+                    </Grid>
+                    <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
+                </StackPanel>
+                <Button Classes="run" Content="{Binding Button}" Command="{Binding Command}" Classes.accent="{Binding IsAccent}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
             </DockPanel>
         </DataTemplate>
 
@@ -174,7 +176,7 @@
                     <Button Name="AddGroupButton" Content="Add group" Command="{Binding AddGroupCommand}" Margin="0,0,8,8" />
                 </WrapPanel>
                 <TextBlock Classes="detail" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Classes="detail" Text="Tap a widget to change it. Drag it by its handle to move it, or by its corner to resize it." />
+                <TextBlock Classes="detail" Text="Tap a widget to change it. Drag it by its handle to move it, or by its corner to resize it. A button can be half as high: two of them in a row share a cell." />
             </StackPanel>
         </Border>
 
@@ -307,7 +309,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="vm:WidgetViewModel">
                                                 <Border Classes="card tile" Classes.selected="{Binding IsSelected}" Classes.spacer="{Binding IsSpacer}"
-                                                        Classes.editing="{Binding Dashboard.IsEditing}">
+                                                        Classes.editing="{Binding Dashboard.IsEditing}" Classes.half="{Binding IsHalf}">
                                                     <Panel>
                                                         <!-- While editing, a tap picks the widget: its buttons don't run. -->
                                                         <ContentControl Content="{Binding}" IsHitTestVisible="{Binding !Dashboard.IsEditing}" />

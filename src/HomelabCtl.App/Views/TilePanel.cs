@@ -7,7 +7,9 @@ namespace HomelabCtl.App.Views;
 /// Lays widgets out on a grid: as many columns as fit (at least <see cref="MinCellWidth"/> wide each, sharing the
 /// width), rows <see cref="RowHeight"/> high. Each child takes <see cref="ColumnSpanProperty"/> by
 /// <see cref="RowSpanProperty"/> cells (no more columns than there are), in order, at the first place after the
-/// previous one where it fits, as CSS grids place items.
+/// previous one where it fits, as CSS grids place items. A row span of 0 is half a row (a button's
+/// <see cref="HomelabCtl.Settings.WidgetSettings.HalfHeight"/>): it takes the top of its cells, and the next child,
+/// if it is half a row high too and as wide, takes their bottom.
 /// </summary>
 public sealed class TilePanel : Panel
 {
@@ -35,16 +37,24 @@ public sealed class TilePanel : Panel
 
     /// <summary>
     /// Where each item goes (column, row), and how many columns and rows it takes: in order, each at the first place
-    /// after the previous one where it fits, at most as wide as the grid.
+    /// after the previous one where it fits, at most as wide as the grid. An item 0 rows high takes half a row: the
+    /// top of its cells, or the bottom of those the item before took the top of, if that one is as wide.
     /// </summary>
-    public static IReadOnlyList<(int Column, int Row, int Width, int Height)> Place(int columns, IEnumerable<(int Width, int Height)> spans)
+    public static IReadOnlyList<(int Column, double Row, int Width, double Height)> Place(int columns, IEnumerable<(int Width, int Height)> spans)
     {
         var taken = new HashSet<(int, int)>();
-        var places = new List<(int, int, int, int)>();
+        var places = new List<(int, double, int, double)>();
         var (row, column) = (0, 0);
+        (int Column, int Row, int Width)? top = null; // the cells whose top half the item before took
         foreach (var (w, h) in spans)
         {
-            var (width, height) = (Math.Clamp(w, 1, columns), Math.Max(1, h));
+            var (width, height, half) = (Math.Clamp(w, 1, columns), Math.Max(1, h), h <= 0);
+            if (half && top is { } cells && cells.Width == width)
+            {
+                places.Add((cells.Column, cells.Row + 0.5, width, 0.5));
+                top = null;
+                continue;
+            }
             while (!Fits(column, row, width, height))
             {
                 if (++column + width > columns) (row, column) = (row + 1, 0);
@@ -52,7 +62,8 @@ public sealed class TilePanel : Panel
             for (var r = row; r < row + height; r++)
                 for (var c = column; c < column + width; c++)
                     taken.Add((c, r));
-            places.Add((column, row, width, height));
+            places.Add((column, row, width, half ? 0.5 : height));
+            top = half ? (column, row, width) : null;
             column += width; // past the end: the next one looks on the next row
         }
         return places;
@@ -67,12 +78,12 @@ public sealed class TilePanel : Panel
         }
     }
 
-    private IReadOnlyList<(int Column, int Row, int Width, int Height)> Layout(double width, out int rows)
+    private IReadOnlyList<(int Column, double Row, int Width, double Height)> Layout(double width, out double rows)
     {
         var columns = ColumnsIn(width);
         CellWidth = Math.Floor(width / columns);
         var places = Place(columns, Children.Select(c => (GetColumnSpan(c), GetRowSpan(c))));
-        rows = places.Count == 0 ? 0 : places.Max(p => p.Row + p.Height);
+        rows = places.Count == 0 ? 0 : places.Max(p => p.Row + p.Height); // a button half a row high, last: half a row more
         return places;
     }
 

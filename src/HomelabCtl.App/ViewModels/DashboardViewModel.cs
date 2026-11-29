@@ -55,7 +55,7 @@ public sealed class DashboardViewModel : ObservableObject
         WiderCommand = new Command(() => ResizeSelected(+1, 0), () => Selected?.Width < WidgetSettings.MaxWidth);
         NarrowerCommand = new Command(() => ResizeSelected(-1, 0), () => Selected?.Width > 1);
         TallerCommand = new Command(() => ResizeSelected(0, +1), () => Selected?.Height < WidgetSettings.MaxHeight);
-        ShorterCommand = new Command(() => ResizeSelected(0, -1), () => Selected?.Height > 1);
+        ShorterCommand = new Command(() => ResizeSelected(0, -1), () => Selected is { } widget && widget.Height > widget.Settings.MinHeight);
         RemoveSelectedCommand = new Command(() => _homelab.RemoveWidget(Selected!.Id), () => Selected is not null);
         ApplyHeadingCommand = new Command(ApplyHeading);
         Sync();
@@ -129,8 +129,8 @@ public sealed class DashboardViewModel : ObservableObject
 
     public bool HasSelected => Selected is not null;
 
-    /// <summary>"2 × 1": columns by rows.</summary>
-    public string SizeText => Selected is { } widget ? $"{widget.Width} × {widget.Height}" : "";
+    /// <summary>"2 × 1": columns by rows; "1 × ½" for a button half a row high.</summary>
+    public string SizeText => Selected is { } widget ? $"{widget.Width} × {(widget.IsHalf ? "½" : widget.Height)}" : "";
 
     /// <summary>The group the picked widget is in; set: it moves to the end of another.</summary>
     public GroupChoice? SelectedInto
@@ -150,8 +150,8 @@ public sealed class DashboardViewModel : ObservableObject
     public Command ShorterCommand { get; }
     public Command RemoveSelectedCommand { get; }
 
-    /// <summary>The picked widget has a heading to retitle (a spacer has none).</summary>
-    public bool HasHeading => Selected is { IsSpacer: false };
+    /// <summary>The picked widget has a heading to retitle (a spacer has none, nor a button half a row high).</summary>
+    public bool HasHeading => Selected is { IsSpacer: false, IsHalf: false };
 
     /// <summary>
     /// The picked widget's own title (empty: what it shows by itself), as typed: saved with
@@ -200,7 +200,6 @@ public sealed class DashboardViewModel : ObservableObject
         TitleShown = settings?.HideTitle != true;
         SubtitleShown = settings?.HideSubtitle != true;
         _loadingHeading = false;
-        OnPropertyChanged(nameof(HasHeading));
     }
 
     /// <summary>What the widgets' headings say by themselves changed: a device's or a UPS's state, a UPS's name.</summary>
@@ -224,6 +223,7 @@ public sealed class DashboardViewModel : ObservableObject
     private void RefreshSelected()
     {
         OnPropertyChanged(nameof(HasSelected));
+        OnPropertyChanged(nameof(HasHeading));
         OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(SelectedInto));
         foreach (var command in new[] { MoveEarlierCommand, MoveLaterCommand, WiderCommand, NarrowerCommand, TallerCommand, ShorterCommand, RemoveSelectedCommand })
@@ -278,11 +278,14 @@ public sealed class DashboardViewModel : ObservableObject
         Sync();
     }
 
-    /// <summary>While resizing: the widget in another size (kept within bounds), not saved yet (<see cref="CommitSize"/>).</summary>
+    /// <summary>
+    /// While resizing: the widget in another size (kept within bounds; a button can be half a row high), not saved yet
+    /// (<see cref="CommitSize"/>).
+    /// </summary>
     public void ResizeTo(WidgetViewModel widget, int width, int height)
     {
         widget.Width = Math.Clamp(width, 1, WidgetSettings.MaxWidth);
-        widget.Height = Math.Clamp(height, 1, WidgetSettings.MaxHeight);
+        widget.Height = Math.Clamp(height, widget.Settings.MinHeight, WidgetSettings.MaxHeight);
         if (widget == Selected) RefreshSelected();
     }
 

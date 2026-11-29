@@ -34,8 +34,18 @@ public abstract class WidgetViewModel(WidgetSettings settings, DashboardViewMode
     /// <summary>In columns of the grid; changes as it is resized, before it is saved.</summary>
     public int Width { get; set => Set(ref field, value); } = settings.Width;
 
-    /// <summary>In rows of the grid.</summary>
-    public int Height { get; set => Set(ref field, value); } = settings.Height;
+    /// <summary>In rows of the grid; <see cref="WidgetSettings.HalfHeight"/>: half a row (a button's).</summary>
+    public int Height
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value)) OnPropertyChanged(nameof(IsHalf));
+        }
+    } = settings.Height;
+
+    /// <summary>Half a row high: a button with no heading.</summary>
+    public bool IsHalf => Height == WidgetSettings.HalfHeight;
 
     public bool IsSelected { get; set => Set(ref field, value); }
 
@@ -92,7 +102,10 @@ public sealed class MeterWidget(WidgetSettings settings, DeviceViewModel device,
     };
 }
 
-/// <summary>A device's button: Wake up, or a power button. Its heading: the device, and its state.</summary>
+/// <summary>
+/// A device's button: Wake up, or a power button. Its heading: the device, and its state; half a row high, it has
+/// none, and shows the button only.
+/// </summary>
 public sealed class CommandWidget(WidgetSettings settings, DeviceViewModel device, string button, Command command, DashboardViewModel dashboard)
     : WidgetViewModel(settings, dashboard)
 {

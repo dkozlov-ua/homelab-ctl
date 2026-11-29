@@ -550,6 +550,14 @@ public sealed class HomelabTests : IAsyncDisposable
         changes = 0;
         _homelab.ResizeWidget(ups.Id, 2, 3);
         _homelab.ResizeWidget("nobody", 2, 2);
+        // Half a row: a button's, nobody else's.
+        var wake = Dashboard.All(_homelab.Settings.Widgets).Single(w => w.Kind == WidgetKind.Wake);
+        _homelab.ResizeWidget(wake.Id, 1, -2);
+        Assert.True(Dashboard.Find(_homelab.Settings.Widgets, wake.Id)!.IsHalf);
+        _homelab.ResizeWidget(wake.Id, 1, 1);
+        Assert.Equal(1, Dashboard.Find(_homelab.Settings.Widgets, wake.Id)!.Height);
+        Assert.Equal(2, changes);
+        changes = 0;
 
         // Groups: renamed (not to nothing), collapsed; a widget is neither.
         _homelab.RenameGroup(nas.Id, "  Storage ");
@@ -830,7 +838,7 @@ public sealed class SettingsStoreTests
                     { "Id": "t-nameless", "Kind": "Temperature", "Target": "nas" },
                     { "Id": "f-nameless", "Kind": "Fan", "Target": "nas" },
                     { "Id": "n-nameless", "Kind": "Network", "Target": "nas" },
-                    { "Id": "p", "Kind": "Power", "Target": "nas", "Action": "Restart" },
+                    { "Id": "p", "Kind": "Power", "Target": "nas", "Action": "Restart", "Height": -1 },
                     { "Id": "p-actionless", "Kind": "Power", "Target": "nas" },
                     { "Id": "nested", "Kind": "Group", "Widgets": [] },
                     { "Id": "old", "Kind": "DeviceStatus", "Target": "nas" },
@@ -853,6 +861,7 @@ public sealed class SettingsStoreTests
         Assert.Equal(("Group", true), (widgets[0].Title, widgets[0].Collapsed));
         Assert.Equal(["cpu", "v", "p"], widgets[0].Widgets!.Select(w => w.Id));
         Assert.Equal((4, 1), (widgets[0].Widgets![0].Width, widgets[0].Widgets![0].Height));
+        Assert.Equal(WidgetSettings.HalfHeight, widgets[0].Widgets![2].Height); // a button: half a row, no less
         Assert.Equal(("Processor", null, true), (widgets[0].Widgets![0].TitleText, widgets[0].Widgets![0].SubtitleText, widgets[0].Widgets![0].HideSubtitle));
         Assert.Equal((2, null), (widgets[1].Width, widgets[1].Widgets));
         Assert.Equal(("Named", 0), (widgets[3].Title, widgets[3].Widgets!.Count));
@@ -861,7 +870,7 @@ public sealed class SettingsStoreTests
         using var folder = Sample.Folder();
         var store = new SettingsStore(folder.Path);
         store.Save(settings);
-        Assert.Equal(PowerAction.Restart, Dashboard.Find(store.Load().Widgets, "p")!.Action);
+        Assert.Equal((PowerAction.Restart, true), (Dashboard.Find(store.Load().Widgets, "p")!.Action, Dashboard.Find(store.Load().Widgets, "p")!.IsHalf));
         Assert.Equal(widgets[0].Widgets!.Select(w => w.Id), store.Load().Widgets[0].Widgets!.Select(w => w.Id));
     }
 

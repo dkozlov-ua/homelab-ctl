@@ -78,6 +78,20 @@
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="Padding" Value="11,9" />
         </Style>
+        <!-- A button half a row high: a little less room around it, the button in the middle (at the bottom, under
+             its heading, otherwise). -->
+        <Style Selector="Border.tile.half">
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Border.tile.half.selected">
+            <Setter Property="Padding" Value="9,5" />
+        </Style>
+        <Style Selector="Border.tile Button.run">
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+        <Style Selector="Border.tile.half Button.run">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style Selector="Border.tile.spacer">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />

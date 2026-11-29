@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using HomelabCtl.App.ViewModels;
+using HomelabCtl.Settings;
 
 namespace HomelabCtl.App.Views;
 
@@ -11,13 +12,18 @@ namespace HomelabCtl.App.Views;
 /// The dashboard: its groups, each a grid of widgets (<see cref="TilePanel"/>). While editing, a tap on a widget picks
 /// it; a widget dragged by its handle moves to where the pointer (mouse, pen or finger) is (onto a widget: to its
 /// place; onto a group's heading: to the end of the group), and stays where it is dropped; dragged by its corner, it
-/// takes as many cells as reach the pointer.
+/// takes as many cells as reach the pointer from where its cells were when the drag began (a button: half a row, if
+/// the pointer is within that), so that a widget that moves as it is resized (a button half a row high goes under
+/// another) doesn't change size under a pointer that stays.
 /// </summary>
 public partial class DashboardView : UserControl
 {
     private WidgetViewModel? _dragged;
     private bool _resizing;
     private Border? _draggedCard;
+
+    /// <summary>While resizing: the grid the widget is in, and where its cells began (in it) when the drag began.</summary>
+    private (TilePanel Panel, Point Origin) _resized;
 
     public DashboardView()
     {
@@ -45,6 +51,9 @@ public partial class DashboardView : UserControl
         var part = Part((Visual)e.Source!, card);
         if (part is null) return;
         (_dragged, _resizing, _draggedCard) = (widget, part == "grip", card);
+        // The card sits inside its cells by its margin.
+        var panel = card.FindAncestorOfType<TilePanel>()!;
+        _resized = (panel, card.TranslatePoint(new Point(-card.Margin.Left, -card.Margin.Top), panel)!.Value);
         card.Classes.Add("dragging");
         e.Pointer.Capture(SectionList);
         e.Handled = true;
@@ -55,12 +64,12 @@ public partial class DashboardView : UserControl
         if (_dragged is not { } widget) return;
         if (_resizing)
         {
-            // Cells from the card's cell to the pointer (the card sits inside its cells by its margin).
-            var point = e.GetPosition(_draggedCard);
-            var margin = _draggedCard!.Margin;
-            var panel = _draggedCard.FindAncestorOfType<TilePanel>()!;
-            ViewModel.ResizeTo(widget, (int)Math.Ceiling((point.X + margin.Left) / panel.CellWidth),
-                (int)Math.Ceiling((point.Y + margin.Top) / TilePanel.RowHeight));
+            // Cells from where the widget's began to the pointer; within half a row, half a row (which only a button keeps).
+            var (panel, origin) = _resized;
+            var point = e.GetPosition(panel) - origin;
+            var rows = point.Y / TilePanel.RowHeight;
+            ViewModel.ResizeTo(widget, (int)Math.Ceiling(point.X / panel.CellWidth),
+                rows <= 0.5 ? WidgetSettings.HalfHeight : (int)Math.Ceiling(rows));
             return;
         }
         if (Target(e.GetPosition(this)) is not { } target) return;

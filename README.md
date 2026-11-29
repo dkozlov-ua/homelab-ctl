@@ -22,7 +22,9 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
   - **Spacers**: empty widgets, to line the others up.
   - **Edit** adds a widget (whose: a device, a UPS or a spacer; which; into which group) or a group. A tap picks a
     widget to move (its arrows, or into another group), resize or remove; or drag it by its handle to move it (onto a
-    group's heading: into that group), and by its corner to resize it (mouse, pen or finger). A picked widget's title
+    group's heading: into that group), and by its corner to resize it (mouse, pen or finger). A button can be half as
+    high: then it shows the button only, and two such buttons in a row, as wide as each other, share a cell, one
+    above the other. A picked widget's title
     and second line can be given text of their own, or hidden (the status dot stays). A group is renamed,
     moved and removed (with its widgets) from its heading. Every change is saved at once.
 - **Updates**: Settings → **Updates** → *Check for updates* looks for a newer release on GitHub, and *Update to X.Y.Z*

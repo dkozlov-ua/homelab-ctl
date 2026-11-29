@@ -128,8 +128,11 @@ public sealed class DashboardViewTests
     public void As_many_columns_as_fit_and_each_widget_at_the_first_place_after_the_previous_where_it_fits()
     {
         Assert.Equal((1, 1, 2, 6), (TilePanel.ColumnsIn(100), TilePanel.ColumnsIn(170), TilePanel.ColumnsIn(400), TilePanel.ColumnsIn(1180)));
-        Assert.Equal([(0, 0, 2, 1), (2, 0, 1, 1), (3, 0, 1, 1), (0, 1, 4, 1), (0, 2, 1, 2), (1, 2, 1, 1), (0, 4, 4, 1)],
+        Assert.Equal([(0, 0, 2, 1), (2, 0, 1, 1), (3, 0, 1, 1), (0, 1, 4, 1), (0, 2, 1, 2), (1, 2, 1, 1), (0, 4, 4, 0.5)],
             TilePanel.Place(4, [(2, 1), (1, 1), (1, 1), (4, 1), (1, 2), (1, 1), (5, 0)]));
+        // Half a row high (0): two in a row, as wide, share a cell; one alone, or after one as wide as it isn't, takes the top of its own.
+        Assert.Equal([(0, 0, 1, 0.5), (0, 0.5, 1, 0.5), (1, 0, 1, 0.5), (0, 1, 2, 0.5), (2, 1, 1, 1), (0, 2, 1, 0.5), (0, 2.5, 1, 0.5)],
+            TilePanel.Place(3, [(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (1, 0), (1, 0)]));
         // Not back into a gap behind: the order stays the order.
         Assert.Equal([(0, 0, 1, 2), (1, 0, 2, 1), (1, 1, 1, 1), (2, 1, 1, 1)], TilePanel.Place(3, [(1, 2), (2, 1), (1, 1), (1, 1)]));
 
@@ -219,6 +222,49 @@ public sealed class DashboardViewTests
         window.MouseUp(grip + new Point(panel.CellWidth, TilePanel.RowHeight), MouseButton.Left);
         Assert.Equal((2, 2), (HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Width,
             HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Height));
+        Point At(WidgetViewModel widget) => Card(widget).TranslatePoint(default, window)!.Value;
+        Point Top(WidgetViewModel widget) => At(widget) + new Point(4, 4);
+        Render();
+        Drag(Center(Part(cpu, "grip")), Top(cpu)); // within half a row: a row, as short as all but a button can be
+        Assert.Equal((1, 1), (cpu.Width, cpu.Height));
+
+        // A button, to within half a row: half a row high, the button only; the next button, as short, under it.
+        Render();
+        var restart = nas.Widgets.Single(w => w is CommandWidget { Button: "Restart" });
+        Drag(Center(Part(shutdown, "grip")), Top(shutdown));
+        Assert.True(HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, shutdown.Id)!.IsHalf);
+        dashboard.ResizeTo(restart, 1, 0);
+        dashboard.CommitSize(restart);
+        Render();
+        Assert.Equal(TilePanel.RowHeight / 2 - 12, Card(shutdown).Bounds.Height); // the cell's top half, inside its margin
+        Assert.Equal(At(shutdown) + new Point(0, TilePanel.RowHeight / 2), At(restart));
+        Assert.DoesNotContain(Card(shutdown).GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "NAS61BEFB");
+
+        // A button next to one half a row high, resized to half a row, goes under it; the pointer, held where it is,
+        // keeps it there (measured from where its cells were, not from where it went). And back to a row of its own.
+        void Hold(Point point, int moves)
+        {
+            for (var i = 0; i < moves; i++)
+            {
+                window.MouseMove(point);
+                Render();
+            }
+        }
+        dashboard.ResizeTo(restart, 1, 1);
+        dashboard.CommitSize(restart);
+        Render();
+        var (cell, below) = (At(restart), At(shutdown) + new Point(0, TilePanel.RowHeight / 2));
+        window.MouseDown(Center(Part(restart, "grip")), MouseButton.Left);
+        Hold(cell + new Point(20, 20), 4);
+        Assert.Equal((1, HomelabCtl.Settings.WidgetSettings.HalfHeight, below), (restart.Width, restart.Height, At(restart)));
+        window.MouseUp(cell + new Point(20, 20), MouseButton.Left);
+        Render();
+        window.MouseDown(Center(Part(restart, "grip")), MouseButton.Left);
+        Hold(below + new Point(20, TilePanel.RowHeight * 0.9), 4);
+        Assert.Equal((1, 1), (restart.Width, restart.Height));
+        Assert.NotEqual(below, At(restart));
+        window.MouseUp(below + new Point(20, TilePanel.RowHeight * 0.9), MouseButton.Left);
+        Assert.Equal(1, HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, restart.Id)!.Height);
 
         // A group's buttons work while editing; a pointer that moves and lets go without a drag changes nothing.
         Render();
