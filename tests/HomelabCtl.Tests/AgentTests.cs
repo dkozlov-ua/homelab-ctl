@@ -588,6 +588,9 @@ public sealed class AgentPartsTests
             new FakeInterface("No MAC", "", []),
             new FakeInterface("Zero MAC", "00-00-00-00-00-00", []),
             new FakeInterface("USB", "02-00-00-00-00-04", [], NetworkInterfaceType.GigabitEthernet, received: 5, sent: 6),
+            // What a service sees besides: the cards' filter drivers, with their MAC address and traffic.
+            new FakeInterface("Ethernet-WFP Native MAC Layer LightWeight Filter-0000", "02-00-00-00-00-01", [], received: 1000, sent: 10),
+            new FakeInterface("Ethernet-QoS Packet Scheduler-0000", "02-00-00-00-00-01", [], received: 1000, sent: 10),
         ]);
         Assert.Equal([new TrafficCounters("Ethernet", 1000, 10), new TrafficCounters("USB", 5, 6)], counters);
     }
