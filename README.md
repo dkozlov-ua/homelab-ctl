@@ -204,5 +204,5 @@ the palette is UPS Tools'.
   a few lines each and aren't measured; the Android app was tried on Android 16 (an emulator) against the NAS.
 - **No device of yours is touched.** The tests run agents on loopback, use documentation addresses (`192.0.2.x`)
   for anything that isn't, and fake `shutdown.exe`, `sc.exe`, `netsh.exe`, `poweroff` and the wake-up sender.
-- **Screenshots.** `dotnet test tests/HomelabCtl.App.Tests --filter ScreenshotTests` draws the dashboard, its editing,
+- **Screenshots.** `dotnet test tests/HomelabCtl.App.Tests --filter ScreenshotTests -p:CollectCoverage=false` draws the dashboard, its editing,
   the Devices and Settings tabs, a question and the phone layout into `tests/HomelabCtl.App.Tests/TestResults/screens`.

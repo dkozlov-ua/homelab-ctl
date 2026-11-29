@@ -13,7 +13,7 @@ git submodule update --init                     # external/ups-tools is needed t
 dotnet build                                    # HomelabCtl.slnx; warnings are errors (Directory.Build.props)
 dotnet test                                     # both suites; each fails below 100 % line AND branch coverage
 dotnet test tests/HomelabCtl.Tests --filter "FullyQualifiedName~WakeOnLan" -p:CollectCoverage=false
-dotnet test tests/HomelabCtl.App.Tests --filter ScreenshotTests   # renders every screen to TestResults/screens
+dotnet test tests/HomelabCtl.App.Tests --filter ScreenshotTests -p:CollectCoverage=false   # every screen, to TestResults/screens
 powershell -File tools\uncovered.ps1 tests\<project>\TestResults\coverage.cobertura.xml   # what a run left uncovered
 dotnet run --project src/HomelabCtl.Desktop     # --profile name: separate settings in %APPDATA%\HomelabCtl-name
 dotnet run --project src/HomelabCtl.Agent -- --config %TEMP%\agent.json --set-code XXXX-XXXX-XXXX-XXXX
@@ -81,10 +81,17 @@ There are three kinds of process: **agents** (one per device), **apps** (Windows
 
 ## Conventions
 
+- **The repository is public** (github.com/dkozlov-ua/homelab-ctl), and so is its history. Never commit a homelab
+  code, a UPS Tools sharing code, the Android signing key or its password, or anything copied from a real
+  `settings.json` or `agent.json`. In new tests and examples, use made-up device names and MACs and `192.0.2.x`
+  addresses. The existing `NAS61BEFB`, `DESKTOP-0MK07NF` and their MACs are real devices, kept on purpose; don't
+  spread them further. The example codes (`7KQ2-M9XD-4FTB-R1WE`, `0000-1111-2222-3333`, `ABCD-EFGH-JKMN-PQRS`)
+  are not real.
 - The README, the doc comments, the UI text and the commit messages share one style: plain words, the user's point
   of view, no jargon ("Shutting down… until it stops"). Match it. Shared UI wording such as verbs, durations and
   byte sizes comes from `Protocol/Words.cs`.
 - Commit subject: `Area: what changed, in plain words` (e.g. `Multicast: end the receive loop only where it ends
   anyway`). The body explains why, in bullets for multi-part changes, wrapped at about 76 columns.
-- Update the README when a user-visible feature, a supported device or the protocol changes. Release notes go in
-  `docs/release-notes/vX.Y.Z.md`, written for someone deciding whether to update now.
+- Update the README when a user-visible feature, a supported device or the protocol changes. When the dashboard's
+  look changes, refresh `docs/screenshots/dashboard.png` by copying `dashboard-full.png` from the screenshot run.
+  Release notes go in `docs/release-notes/vX.Y.Z.md`, written for someone deciding whether to update now.
