@@ -147,7 +147,8 @@ public sealed class MulticastTransport : IDatagramTransport
     {
         var buffer = new byte[_bufferSize];
         EndPoint any = new IPEndPoint(IPAddress.Any, 0);
-        while (!_stop.IsCancellationRequested)
+        // Until stopped: a receive stopped (or started stopped) throws, and ends it below.
+        while (true)
         {
             try
             {
