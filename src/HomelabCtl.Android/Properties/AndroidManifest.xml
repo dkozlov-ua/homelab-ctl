@@ -5,6 +5,8 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+  <!-- Updates: the APK of a newer release, downloaded from GitHub, goes to Android's installer (it asks to confirm). -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
   <!-- The homelab is on the local network, where nothing speaks TLS: the agents' links are encrypted by the app. -->
   <application android:label="Homelab Control" android:icon="@drawable/icon" android:supportsRtl="true" />

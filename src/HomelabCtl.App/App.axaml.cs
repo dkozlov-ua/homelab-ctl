@@ -8,6 +8,7 @@ using HomelabCtl.App.ViewModels;
 using HomelabCtl.App.Views;
 using HomelabCtl.Monitoring;
 using HomelabCtl.Settings;
+using HomelabCtl.Updates;
 
 namespace HomelabCtl.App;
 
@@ -58,6 +59,7 @@ public partial class App : Application
     internal static MainViewModel Create(IPlatform platform, IClipboardText clipboard, Action<Action> post)
     {
         var homelab = new Homelab(new SettingsStore(platform.SettingsFolder), platform.AgentTransport, platform.WakeSender, from: platform.DeviceName);
-        return new MainViewModel(homelab, new UpsService(platform), clipboard, post);
+        var releases = new Releases(product: "HomelabCtl", version: UpdateViewModel.CurrentVersion.ToString(3));
+        return new MainViewModel(homelab, new UpsService(platform), clipboard, new UpdateViewModel(releases, platform), post);
     }
 }

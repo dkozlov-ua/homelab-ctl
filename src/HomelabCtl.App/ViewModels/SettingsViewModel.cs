@@ -5,7 +5,10 @@ using HomelabCtl.Settings;
 
 namespace HomelabCtl.App.ViewModels;
 
-/// <summary>The Settings tab: the homelab code, the UPS Tools mesh, the update period, moving the settings to another device.</summary>
+/// <summary>
+/// The Settings tab: the homelab code, the UPS Tools mesh, the update period, moving the settings to another device,
+/// and updating the app.
+/// </summary>
 public sealed class SettingsViewModel : ObservableObject
 {
     private readonly Homelab _homelab;
@@ -14,8 +17,10 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Func<string, string, string, Task<bool>> _confirm;
 
     /// <param name="confirm">Asks (title, message, button) and says whether the user agreed.</param>
-    public SettingsViewModel(Homelab homelab, UpsService ups, IClipboardText clipboard, Func<string, string, string, Task<bool>> confirm)
+    public SettingsViewModel(Homelab homelab, UpsService ups, IClipboardText clipboard, UpdateViewModel update,
+        Func<string, string, string, Task<bool>> confirm)
     {
+        Update = update;
         _homelab = homelab;
         _ups = ups;
         _clipboard = clipboard;
@@ -31,6 +36,8 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public string Version { get; } = $"Version {typeof(SettingsViewModel).Assembly.GetName().Version!.ToString(3)}";
+
+    public UpdateViewModel Update { get; }
 
     public string HomelabCode { get; set => Set(ref field, value); } = "";
     public string? CodeMessage { get; private set => Set(ref field, value); }

@@ -187,3 +187,49 @@ public static class Wait
         }
     }
 }
+
+/// <summary>
+/// GitHub for the tests: the latest release (made with <see cref="Publish"/>, or any answer the test sets) and its
+/// files. Nothing goes to the real network; what was asked is kept.
+/// </summary>
+public sealed class FakeGitHub : HttpMessageHandler
+{
+    public const string Download = "https://github.com/dkozlov-ua/homelab-ctl/releases/download/";
+
+    /// <summary>The answer to /releases/latest: JSON, and its status.</summary>
+    public string Latest { get; set; } = "{}";
+    public HttpStatusCode LatestStatus { get; set; } = HttpStatusCode.OK;
+
+    /// <summary>The files by their URL; an unknown one answers 404.</summary>
+    public Dictionary<string, byte[]> Files { get; } = [];
+
+    /// <summary>Thrown for every request (no connection, a timeout).</summary>
+    public Exception? Failure { get; set; }
+
+    public List<HttpRequestMessage> Requests { get; } = [];
+
+    /// <summary>Makes the latest release: its tag (e.g. "v0.3.0") and files, each listed with its SHA-256.</summary>
+    public void Publish(string tag, params (string Name, byte[] Content)[] files)
+    {
+        var assets = files.Select(f =>
+        {
+            var url = $"{Download}{tag}/{f.Name}";
+            Files[url] = f.Content;
+            var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(f.Content));
+            return $$"""{ "name": "{{f.Name}}", "browser_download_url": "{{url}}", "size": {{f.Content.Length}}, "digest": "sha256:{{digest}}" }""";
+        });
+        Latest = $$"""{ "tag_name": "{{tag}}", "html_url": "https://github.com/dkozlov-ua/homelab-ctl/releases/tag/{{tag}}", "assets": [ {{string.Join(", ", assets)}} ] }""";
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        lock (Requests) Requests.Add(request);
+        if (Failure is not null) return Task.FromException<HttpResponseMessage>(Failure);
+        var url = request.RequestUri!.ToString();
+        if (url == "https://api.github.com/repos/dkozlov-ua/homelab-ctl/releases/latest")
+            return Task.FromResult(new HttpResponseMessage(LatestStatus) { Content = new StringContent(Latest) });
+        return Task.FromResult(Files.TryGetValue(url, out var bytes)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+}

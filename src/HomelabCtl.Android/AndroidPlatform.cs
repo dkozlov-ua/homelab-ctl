@@ -3,6 +3,7 @@ using Android.Content;
 using Android.OS;
 using HomelabCtl.App.Services;
 using HomelabCtl.Net;
+using HomelabCtl.Updates;
 using UpsTools.Core.Sharing;
 
 namespace HomelabCtl.Droid;
@@ -39,6 +40,25 @@ public sealed class AndroidPlatform(Context context) : IPlatform
 
     public IDiscoveryTransport UpsTransport() =>
         new UpsTools.Core.Sharing.MulticastTransport(SharingServer.DefaultPort, loopbackOnly: false, Networks);
+
+    public string UpdateFile(Version version) => Releases.AndroidApk(version);
+
+    public string UpdateFolder { get; } = Path.Combine(context.CacheDir!.AbsolutePath, "update");
+
+    /// <summary>
+    /// Hands the APK to Android's installer, which asks to confirm; the first time, the user must allow the app to
+    /// install apps (Android's setting opens for it).
+    /// </summary>
+    public Task<UpdateStart> InstallUpdateAsync(string file)
+    {
+        if (!ApkInstaller.Allowed(context))
+        {
+            ApkInstaller.AskToAllow(context);
+            return Task.FromResult(new UpdateStart(false, "Allow Homelab Control to install apps (Android shows the setting), then tap Update again."));
+        }
+        ApkInstaller.Install(context, file);
+        return Task.FromResult(new UpdateStart(false, "Android asks you to confirm the update. Your settings stay."));
+    }
 
     /// <summary>The IPv4 addresses of the networks that can carry the announcements (as UPS Tools' Android app finds them).</summary>
     private static IReadOnlyList<IPAddress> Networks()

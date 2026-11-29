@@ -19,7 +19,21 @@ public interface IPlatform
     IDiscoveryTransport UpsTransport();
 
     IWakeSender WakeSender { get; }
+
+    /// <summary>The release file that updates the app here: its setup on Windows, its APK on Android.</summary>
+    string UpdateFile(Version version);
+
+    /// <summary>Where updates are downloaded to: a folder of their own, emptied for each.</summary>
+    string UpdateFolder { get; }
+
+    /// <summary>Installs a downloaded update: says what happens now, or why it can't yet.</summary>
+    Task<UpdateStart> InstallUpdateAsync(string file);
 }
+
+/// <summary>What installing an update did.</summary>
+/// <param name="AppCloses">The app is about to close for it (Windows: its setup runs); false: the app stays (Android asks to confirm, or can't install yet).</param>
+/// <param name="Message">What happens now, or what the user must do first.</param>
+public sealed record UpdateStart(bool AppCloses, string Message);
 
 /// <summary>The clipboard: settings and codes are copied and pasted through it.</summary>
 public interface IClipboardText

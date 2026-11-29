@@ -6,6 +6,7 @@ using HomelabCtl.Monitoring;
 using HomelabCtl.Net;
 using HomelabCtl.Protocol;
 using HomelabCtl.Settings;
+using HomelabCtl.Updates;
 using HomelabCtl.Tests.Support;
 using UpsTools.Core;
 using PowerAction = HomelabCtl.Protocol.PowerAction;
@@ -39,6 +40,21 @@ public sealed class FakeUpsTransport : IDiscoveryTransport
 /// <summary>A device for the tests: memory networks, a wake-up sender that records, transports the test can reach.</summary>
 public sealed class FakePlatform(string folder) : IPlatform
 {
+    public string UpdateFile(Version version) => Releases.AppSetup(version);
+
+    public string UpdateFolder => Path.Combine(SettingsFolder, "update");
+
+    /// <summary>What installing an update says; null: it fails (e.g. the setup can't start).</summary>
+    public UpdateStart? UpdateAnswer { get; set; } = new(true, "The setup updates Homelab Control and opens it again.");
+
+    public List<string> Installed { get; } = [];
+
+    public Task<UpdateStart> InstallUpdateAsync(string file)
+    {
+        Installed.Add(file);
+        return UpdateAnswer is { } answer ? Task.FromResult(answer) : throw new System.ComponentModel.Win32Exception(2, "The system cannot find the file specified");
+    }
+
     public MemoryNetwork Network { get; } = new();
     public List<MemoryTransport> AgentTransports { get; } = [];
     public List<FakeUpsTransport> UpsTransports { get; } = [];
@@ -98,7 +114,7 @@ public sealed class Scene : IAsyncDisposable
             timings: new DeviceMonitor.Timings(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10)));
         Ups = new UpsService(Platform, Log.Add);
         // At once, but one at a time, as the UI thread would run them: the monitors report from their own threads.
-        ViewModel = new MainViewModel(Homelab, Ups, Clipboard, post ?? (action =>
+        ViewModel = new MainViewModel(Homelab, Ups, Clipboard, new UpdateViewModel(new Releases(GitHub), Platform, new Version(0, 2, 0)), post ?? (action =>
         {
             lock (_ui) action();
         }));
@@ -117,6 +133,7 @@ public sealed class Scene : IAsyncDisposable
     public Homelab Homelab { get; }
     public UpsService Ups { get; }
     public FakeClipboard Clipboard { get; } = new();
+    public FakeGitHub GitHub { get; } = new();
     public MainViewModel ViewModel { get; }
     public List<string> Log { get; } = [];
     public SharingHub UpsHub { get; } = new() { Pc = "DESKTOP-UPS" };

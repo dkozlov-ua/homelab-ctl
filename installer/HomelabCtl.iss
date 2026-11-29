@@ -7,6 +7,12 @@
 ; updates that folder in place, so the shortcut and a taskbar pin keep working. A running app is closed first
 ; (Restart Manager) and opened again afterwards.
 ;
+; The app's own update button (Settings > Updates) runs this setup silently and closes itself:
+;
+;   HomelabCtl-X.Y.Z-setup.exe /SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTAPP=yes /LOG=<file>
+;
+; /RESTARTAPP=yes opens the app again once it is updated.
+;
 ; The settings in %APPDATA%\HomelabCtl are the user's: neither an update nor an uninstall touches them.
 ;
 ; The agent, which runs on the devices the app controls, has a setup of its own: installer\HomelabCtl.Agent.iss.
@@ -63,10 +69,17 @@ Name: "{autoprograms}\Homelab Control"; Filename: "{app}\HomelabCtl.exe"; Commen
 
 [Run]
 Filename: "{app}\HomelabCtl.exe"; Description: "Open Homelab Control"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\HomelabCtl.exe"; Flags: nowait; Check: RestartApp
 
 [Code]
 const
   RuntimeUrl = 'https://dotnet.microsoft.com/download/dotnet/10.0';
+
+{ The app's update button ran this setup, and closed itself for it. }
+function RestartApp: Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:RESTARTAPP|no}'), 'yes') = 0;
+end;
 
 { The exe is framework-dependent: it needs the .NET 10 Runtime (x64), which Microsoft Update keeps patched. }
 function HasRuntime: Boolean;

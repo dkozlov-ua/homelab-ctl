@@ -50,7 +50,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly Dictionary<string, UpsViewModel> _upses = [];
 
     /// <param name="post">Runs an action on the UI thread (Avalonia's dispatcher; at once in the tests).</param>
-    public MainViewModel(Homelab homelab, UpsService ups, IClipboardText clipboard, Action<Action> post)
+    public MainViewModel(Homelab homelab, UpsService ups, IClipboardText clipboard, UpdateViewModel update, Action<Action> post)
     {
         _homelab = homelab;
         _ups = ups;
@@ -58,7 +58,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         SyncDevices();
         Dashboard = new DashboardViewModel(homelab, Device, Ups, UpsChoices, ConfirmAsync);
         Devices = new DevicesViewModel(homelab, Device, ForgetAsync);
-        Settings = new SettingsViewModel(homelab, ups, clipboard, ConfirmAsync);
+        Settings = new SettingsViewModel(homelab, ups, clipboard, update, ConfirmAsync);
         DismissNoticeCommand = new Command(() => Notice = null);
 
         homelab.SettingsChanged += OnSettingsChanged;

@@ -63,7 +63,19 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Classes="detail" Margin="8,4" Text="{Binding Version}" />
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="title" Text="Updates" />
+                    <TextBlock Classes="detail" Text="{Binding Version}" />
+                    <WrapPanel>
+                        <Button Name="UpdateButton" Content="{Binding Update.ActionText}" Command="{Binding Update.ActCommand}" Margin="0,0,8,8" />
+                        <Button Name="WhatsNewButton" Content="What's new" Click="OnWhatsNew" Margin="0,0,8,8"
+                                IsVisible="{Binding Update.ReleasePage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </WrapPanel>
+                    <TextBlock Classes="caption" Text="{Binding Update.Status}"
+                               IsVisible="{Binding Update.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
