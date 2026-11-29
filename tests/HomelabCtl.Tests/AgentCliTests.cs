@@ -119,7 +119,7 @@ public sealed class AgentCliTests : IDisposable
         Assert.Equal(AgentCli.Usage, await Cli().RunAsync(["--dance"], TestContext.Current.CancellationToken));
         Assert.Equal(AgentCli.Usage, await Cli().RunAsync(["--show", "--install"], TestContext.Current.CancellationToken));
         Assert.Equal(AgentCli.Ok, await Run("--version"));
-        Assert.Contains("Homelab Control agent 0.1.0", _output.ToString());
+        Assert.Contains($"Homelab Control agent {DeviceHost.Version}", _output.ToString());
         Assert.Equal(AgentCli.Ok, await Run("--help"));
     }
 
