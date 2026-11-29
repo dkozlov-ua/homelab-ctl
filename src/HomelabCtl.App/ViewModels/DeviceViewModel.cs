@@ -19,16 +19,20 @@ public sealed class MeterViewModel(string name, bool hasBar) : ObservableObject
     /// <summary>"34 %", "45 °C", "1460 RPM", "↓ 312 Mbit/s"; "—" while not reported.</summary>
     public string Value { get; private set => Set(ref field, value); } = "—";
 
-    /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB", "↑ 4.1 Mbit/s"; while not reported, why: "Off", "Not reported".</summary>
+    /// <summary>"↑ 4.1 Mbit/s": a network card's upload, shown as large as its download; "" for the other values.</summary>
+    public string SecondValue { get; private set => Set(ref field, value); } = "";
+
+    /// <summary>"1.9 GB of 3.8 GB", "408 GB free of 1.5 TB"; while not reported, why: "Off", "Not reported".</summary>
     public string Detail { get; private set => Set(ref field, value); } = "";
 
     public double Percent { get; private set => Set(ref field, value); }
     public Tone Tone { get; private set => Set(ref field, value); }
 
-    public void Report(string value, string detail = "", double percent = 0, Tone tone = Tone.Neutral) =>
-        (IsReported, Value, Detail, Percent, Tone) = (true, value, detail, percent, tone);
+    public void Report(string value, string detail = "", double percent = 0, Tone tone = Tone.Neutral, string secondValue = "") =>
+        (IsReported, Value, SecondValue, Detail, Percent, Tone) = (true, value, secondValue, detail, percent, tone);
 
-    public void NotReported(string why) => (IsReported, Value, Detail, Percent, Tone) = (false, "—", why, 0, Tone.Neutral);
+    public void NotReported(string why) =>
+        (IsReported, Value, SecondValue, Detail, Percent, Tone) = (false, "—", "", why, 0, Tone.Neutral);
 
     /// <summary>Full is a problem (a volume at 95 %, memory at 97 %), nearly full a warning.</summary>
     public static Tone ToneOf(double percent, double warning = 80, double bad = 90) =>
@@ -198,7 +202,7 @@ public sealed class DeviceViewModel : ObservableObject
         else if (Its(_fans, meter) && vitals.Fans.FirstOrDefault(f => f.Name == meter.Name) is { } fan)
             meter.Report($"{fan.Rpm} RPM");
         else if (Its(_networks, meter) && vitals.Networks.FirstOrDefault(n => n.Name == meter.Name) is { } network)
-            meter.Report($"↓ {Words.BitRate(network.ReceivedBytesPerSecond)}", $"↑ {Words.BitRate(network.SentBytesPerSecond)}");
+            meter.Report($"↓ {Words.BitRate(network.ReceivedBytesPerSecond)}", secondValue: $"↑ {Words.BitRate(network.SentBytesPerSecond)}");
         else
             meter.NotReported("Not reported");
     }

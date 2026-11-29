@@ -58,7 +58,8 @@ public sealed class DeviceViewModelTests : IAsyncLifetime
         Assert.Same(device.Volume("Volume 1"), device.Volume("Volume 1"));
         Assert.Equal(("45 °C", false, Tone.Neutral), (device.Temperature("CPU").Value, device.Temperature("CPU").HasBar, device.Temperature("CPU").Tone));
         Assert.Equal("1460 RPM", device.Fan("Fan").Value);
-        Assert.Equal(("↓ 312 Mbit/s", "↑ 4.1 Mbit/s", false), (device.Network("eth0").Value, device.Network("eth0").Detail, device.Network("eth0").HasBar));
+        Assert.Equal(("↓ 312 Mbit/s", "↑ 4.1 Mbit/s", "", false),
+            (device.Network("eth0").Value, device.Network("eth0").SecondValue, device.Network("eth0").Detail, device.Network("eth0").HasBar));
         Assert.Equal(("—", "Not reported", false), (device.Volume("Volume 9").Value, device.Volume("Volume 9").Detail, device.Volume("Volume 9").IsReported));
         Assert.Equal(("NAS", true), (device.KindText, device.IsNas));
         Assert.Equal("24:5E:BE:61:BE:FB", device.MacText);
@@ -69,7 +70,7 @@ public sealed class DeviceViewModelTests : IAsyncLifetime
         _nas.Vitals = () => new Vitals { Timestamp = DateTimeOffset.Now, Volumes = [new VolumeUsage("Volume 1", 1000, 900)] };
         await _scene.Homelab.Monitor("nas")!.PollAsync();
         Assert.Equal((false, false, false, false), (device.Cpu.IsReported, device.Memory.IsReported, device.Temperature("CPU").IsReported, device.Fan("Fan").IsReported));
-        Assert.Equal(("—", "Not reported"), (device.Network("eth0").Value, device.Network("eth0").Detail));
+        Assert.Equal(("—", "", "Not reported"), (device.Network("eth0").Value, device.Network("eth0").SecondValue, device.Network("eth0").Detail));
         Assert.Equal((true, false), (device.Volume("Volume 1").IsReported, device.Volume("Volume 2").IsReported));
         Assert.Equal(("—", "Not reported", 0, Tone.Neutral), (device.Cpu.Value, device.Cpu.Detail, device.Cpu.Percent, device.Cpu.Tone));
         Assert.Equal("QTS 5.2.11 · up 0 m", device.Detail);

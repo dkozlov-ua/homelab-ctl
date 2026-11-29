@@ -25,7 +25,8 @@
             </StackPanel>
         </DataTemplate>
 
-        <!-- A device's value: CPU, memory, a volume (with their bars), a temperature, a fan. -->
+        <!-- A device's value: CPU, memory, a volume (with their bars), a temperature, a fan, a network card's
+             download and upload (as large as each other). -->
         <DataTemplate DataType="vm:MeterWidget">
             <StackPanel>
                 <Grid ColumnDefinitions="*,Auto">
@@ -34,6 +35,8 @@
                 </Grid>
                 <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
                 <TextBlock Classes="value" Text="{Binding Meter.Value}" views:Toned.Tone="{Binding Meter.Tone}" />
+                <TextBlock Classes="value" Margin="0" Text="{Binding Meter.SecondValue}" views:Toned.Tone="{Binding Meter.Tone}"
+                           IsVisible="{Binding Meter.SecondValue, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <ProgressBar Classes="meter" Value="{Binding Meter.Percent}" views:Toned.Tone="{Binding Meter.Tone}" IsVisible="{Binding Meter.HasBar}" />
                 <TextBlock Classes="detail one" Text="{Binding Meter.Detail}" />
             </StackPanel>
