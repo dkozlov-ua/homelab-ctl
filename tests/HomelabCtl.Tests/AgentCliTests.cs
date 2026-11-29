@@ -131,7 +131,7 @@ public sealed class AgentCliTests : IDisposable
         Assert.Contains("No homelab code yet", _output.ToString());
         Assert.Contains("Couldn't start: No homelab code yet", File.ReadAllText(_folder.File("agent.log")));
 
-        Store.SetCode(Sample.Code);
+        Store.Save(Store.Load() with { Code = Sample.Code, Port = 0 }); // any free port: this PC may run an agent of its own
         using var stop = new CancellationTokenSource();
         var running = Cli().RunAsync(["--config", Config], stop.Token);
         await Wait.UntilAsync(() => _output.ToString().Contains("started"), "the agent to start");
@@ -147,7 +147,7 @@ public sealed class AgentCliTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => _serviceRun!(TestContext.Current.CancellationToken));
         Assert.Contains("Couldn't start: No homelab code yet", File.ReadAllText(_folder.File("agent.log")));
 
-        Store.SetCode(Sample.Code);
+        Store.Save(Store.Load() with { Code = Sample.Code, Port = 0 }); // any free port: this PC may run an agent of its own
         Assert.Equal(AgentCli.Ok, await Run("--service"));
         using var stop = new CancellationTokenSource();
         stop.Cancel();

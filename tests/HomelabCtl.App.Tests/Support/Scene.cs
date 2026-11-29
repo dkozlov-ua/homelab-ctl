@@ -79,7 +79,7 @@ public sealed class FakeClipboard : IClipboardText
 
 /// <summary>
 /// A homelab for a test: the app's view models over a real controller, agents that answer on loopback, and a UPS
-/// that UPS Tools' own sharing server shares. Everything runs at once on the test's thread (no dispatcher).
+/// that UPS Tools' own sharing server shares. Updates run at once, one at a time (no dispatcher).
 /// </summary>
 public sealed class Scene : IAsyncDisposable
 {
@@ -96,7 +96,12 @@ public sealed class Scene : IAsyncDisposable
         Homelab = new Homelab(new SettingsStore(Platform.SettingsFolder), Platform.AgentTransport, Platform.WakeSender,
             timings: new DeviceMonitor.Timings(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10)));
         Ups = new UpsService(Platform, Log.Add);
-        ViewModel = new MainViewModel(Homelab, Ups, Clipboard, post ?? (action => action()));
+        // At once, but one at a time, as the UI thread would run them: the monitors report from their own threads.
+        var ui = new Lock();
+        ViewModel = new MainViewModel(Homelab, Ups, Clipboard, post ?? (action =>
+        {
+            lock (ui) action();
+        }));
     }
 
     public FakePlatform Platform { get; }
