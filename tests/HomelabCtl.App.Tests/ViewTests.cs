@@ -9,6 +9,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HomelabCtl.App.Services;
@@ -196,18 +197,25 @@ public sealed class DashboardViewTests
         dashboard.IsEditing = true;
         Render();
 
-        // Tapped elsewhere on a widget than its handle: picked, not moved; its button doesn't run.
+        // Pressed elsewhere on a widget than its handle, and moved before let go (a finger's scroll): neither picked nor moved.
         var shutdown = nas.Widgets.Single(w => w is CommandWidget { Button: "Shut down" });
-        Drag(Center(Card(shutdown)), Center(Card(nas.Widgets[2])));
-        Assert.Same(shutdown, dashboard.Selected);
-        Assert.Null(scene.ViewModel.Confirmation);
+        Drag(Center(Card(shutdown)), Center(Card(shutdown)) + new Point(0, 5), Center(Card(nas.Widgets[2])));
+        Assert.Null(dashboard.Selected);
         Assert.Equal(nas.Widgets.Count - 2, nas.Widgets.IndexOf(shutdown));
 
-        // By the handle: it follows the pointer, between widgets it stays, and it is saved where it is dropped.
+        // Tapped (it may move a little): picked, its button doesn't run; tapped again: let go.
+        Drag(Center(Card(shutdown)), Center(Card(shutdown)) + new Point(DashboardView.TapSlop, -DashboardView.TapSlop));
+        Assert.Same(shutdown, dashboard.Selected);
+        Assert.Null(scene.ViewModel.Confirmation);
+        Render();
+        Drag(Center(Card(shutdown)), Center(Card(shutdown)));
+        Assert.Null(dashboard.Selected);
+
+        // By the handle: it follows the pointer, between widgets it stays, and it is saved where it is dropped, picked.
         window.MouseDown(Center(Part(first, "handle")), MouseButton.Left);
         var card = Card(first);
         Assert.Contains("dragging", card.Classes);
-        Assert.Same(first, dashboard.Selected);
+        Assert.Null(dashboard.Selected); // not yet: its bar would take room from under the pointer
         window.MouseMove(Center(Card(nas.Widgets[2])));
         Assert.Same(first, nas.Widgets[2]);
         Assert.Equal(first.Id, scene.Homelab.Settings.Widgets[0].Widgets![0].Id); // not saved while dragging
@@ -221,6 +229,7 @@ public sealed class DashboardViewTests
         window.MouseUp(new Point(600, 5), MouseButton.Left);
         Assert.DoesNotContain("dragging", card.Classes);
         Assert.Equal(first.Id, scene.Homelab.Settings.Widgets[1].Widgets![^1].Id);
+        Assert.Same(first, dashboard.Selected);
 
         // By its corner: as many cells as reach the pointer; saved when let go.
         Render();
@@ -228,11 +237,11 @@ public sealed class DashboardViewTests
         var grip = Center(Part(cpu, "grip"));
         var panel = Card(cpu).FindAncestorOfType<TilePanel>()!;
         window.MouseDown(grip, MouseButton.Left);
-        Assert.Same(cpu, dashboard.Selected);
         window.MouseMove(grip + new Point(panel.CellWidth, TilePanel.RowHeight));
         Assert.Equal((2, 2), (cpu.Width, cpu.Height));
         Assert.Equal(1, HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Width); // not saved yet
         window.MouseUp(grip + new Point(panel.CellWidth, TilePanel.RowHeight), MouseButton.Left);
+        Assert.Same(cpu, dashboard.Selected);
         Assert.Equal((2, 2), (HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Width,
             HomelabCtl.Settings.Dashboard.Find(scene.Homelab.Settings.Widgets, cpu.Id)!.Height));
         Point At(WidgetViewModel widget) => Card(widget).TranslatePoint(default, window)!.Value;
@@ -292,6 +301,242 @@ public sealed class DashboardViewTests
     }
 
     [AvaloniaFact]
+    public async Task On_a_phone_a_finger_scrolls_past_widgets_and_drags_one_by_its_handle_up_or_down()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = ScreenshotTests.Phone(scene);
+        var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
+        var scroller = view.FindControl<ScrollViewer>("Scroller")!;
+        var dashboard = scene.ViewModel.Dashboard;
+        dashboard.IsEditing = true;
+        Render();
+        var nas = dashboard.Sections[0];
+
+        // By its handle, down onto a widget below it: it goes there, the scroller doesn't take the drag.
+        var first = nas.Widgets[0];
+        var start = Center(Part(window, first, "handle"));
+        var end = Center(Card(window, nas.Widgets[2]));
+        var finger = window.TouchBegin(start);
+        Assert.Contains("dragging", Card(window, first).Classes);
+        for (var i = 1; i <= 10; i++) window.TouchMove(finger, start + (end - start) * (i / 10.0));
+        window.TouchEnd(finger, end);
+        Render();
+        Assert.Same(first, nas.Widgets[2]);
+        Assert.Equal(0, scroller.Offset.Y);
+        Assert.Same(first, dashboard.Selected); // dropped: picked
+
+        // Held near the dashboard's bottom, the drag scrolls it down; near its top, up again.
+        var bottom = scroller.TranslatePoint(new Point(scroller.Bounds.Width / 2, scroller.Bounds.Height - 10), window)!.Value;
+        var top = scroller.TranslatePoint(new Point(scroller.Bounds.Width / 2, 10), window)!.Value;
+        start = Center(Part(window, first, "handle"));
+        finger = window.TouchBegin(start);
+        for (var i = 0; i < 5; i++) window.TouchMove(finger, bottom + new Point(0, i % 2));
+        Render();
+        var scrolled = scroller.Offset.Y;
+        Assert.True(scrolled > 0);
+        for (var i = 0; i < 2; i++) window.TouchMove(finger, top + new Point(0, i % 2));
+        window.TouchEnd(finger, top);
+        Render();
+        Assert.True(scroller.Offset.Y < scrolled);
+        scroller.Offset = default;
+        Render();
+
+        // A tap picks a widget: its bar comes under the dashboard, small, and the widget stays in sight above it.
+        var bar = view.FindControl<Border>("SelectedBar")!;
+        dashboard.Select(null);
+        Render();
+        scroller.Offset = scroller.Offset.WithY(scroller.Extent.Height); // the last widgets in sight, at the bottom
+        Render();
+        var scrollerBottom = scroller.TranslatePoint(new Point(0, scroller.Bounds.Height), window)!.Value.Y;
+        var volume = dashboard.Sections.SelectMany(s => s.Widgets).Where(w => !w.IsSpacer && Center(Card(window, w)).Y < scrollerBottom)
+            .MaxBy(w => Center(Card(window, w)).Y)!; // the lowest in sight: the bar will cover it
+        var tap = Center(Card(window, volume));
+        finger = window.TouchBegin(tap);
+        window.TouchEnd(finger, tap + new Point(3, 3));
+        Render();
+        Assert.Same(volume, dashboard.Selected);
+        Assert.True(bar.IsVisible);
+        Assert.True(bar.Bounds.Height < 780 * 0.25, $"the bar is {bar.Bounds.Height} high");
+        bool AboveBar() =>
+            Card(window, volume).TranslatePoint(new Point(0, Card(window, volume).Bounds.Height), window)!.Value.Y
+            <= bar.TranslatePoint(default, window)!.Value.Y + 1;
+        Assert.True(AboveBar());
+
+        // More: the bar grows, and the widget stays above it.
+        dashboard.ShowsMore = true;
+        Render();
+        Assert.True(AboveBar());
+        dashboard.ShowsMore = false;
+        Render();
+
+        // Its close button lets go of it.
+        view.FindControl<Button>("CloseSelectedButton")!.Command!.Execute(null);
+        Render();
+        Assert.False(bar.IsVisible);
+
+        // A finger that scrolls from a widget picks none (last: the dashboard glides on a while).
+        scroller.Offset = default;
+        Render();
+        var from = Center(Card(window, nas.Widgets[0])) + new Point(0, 40);
+        finger = window.TouchBegin(from);
+        for (var y = 0; y <= 200; y += 20) window.TouchMove(finger, from - new Point(0, y));
+        window.TouchEnd(finger, from - new Point(0, 200));
+        Render();
+        Assert.Null(dashboard.Selected);
+        Assert.True(scroller.Offset.Y > 0);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task On_a_phone_what_is_added_is_shown_picked_and_Back_steps_out()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = ScreenshotTests.Phone(scene);
+        var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
+        var scroller = view.FindControl<ScrollViewer>("Scroller")!;
+        var dashboard = scene.ViewModel.Dashboard;
+        dashboard.IsEditing = true;
+        Render();
+        bool Back()
+        {
+            var back = new RoutedEventArgs(TopLevel.BackRequestedEvent);
+            window.RaiseEvent(back);
+            Render();
+            return back.Handled;
+        }
+        bool InSight(Control control)
+        {
+            var at = control.TranslatePoint(default, scroller)!.Value.Y;
+            return at >= -1 && at + control.Bounds.Height <= scroller.Bounds.Height + 1;
+        }
+
+        // A widget added to a collapsed group, which is far down: the group opens, the widget is picked, in sight.
+        var nas = dashboard.Sections[0];
+        nas.ToggleCommand.Execute(null);
+        Render();
+        Assert.True(nas.IsCollapsed);
+        dashboard.OpenAddWidgetCommand.Execute(null);
+        Render();
+        Assert.True(view.FindControl<Grid>("AddOverlay")!.IsVisible);
+        dashboard.SelectedSource = dashboard.Sources.First(s => s.Label == "NAS61BEFB");
+        dashboard.SelectedItem = dashboard.Items.First(i => i.Label == "Fan speed");
+        dashboard.SelectedGroup = dashboard.Groups.First(g => g.Label == "NAS61BEFB");
+        dashboard.AddCommand.Execute(null);
+        Render();
+        Assert.False(dashboard.IsAdding);
+        Assert.False(nas.IsCollapsed);
+        var fan = nas.Widgets[^1];
+        Assert.Same(fan, dashboard.Selected);
+        Assert.True(InSight(Card(window, fan)), $"at {Card(window, fan).TranslatePoint(default, scroller)}");
+
+        // A widget in no group, to a group that is open: no group to open.
+        dashboard.OpenAddWidgetCommand.Execute(null);
+        dashboard.SelectedSource = dashboard.Sources.First(s => s.Label == "Spacer");
+        dashboard.SelectedGroup = dashboard.Groups[0];
+        dashboard.AddCommand.Execute(null);
+        Render();
+        Assert.True(dashboard.Selected!.IsSpacer);
+
+        // A group: its dialog; added, it is in sight, and where widgets are added next.
+        scroller.Offset = default;
+        dashboard.OpenAddGroupCommand.Execute(null);
+        Render();
+        Assert.True(view.FindControl<StackPanel>("AddGroupDialog")!.IsVisible);
+        dashboard.NewGroupName = "Office";
+        dashboard.AddGroupCommand.Execute(null);
+        Render();
+        var office = dashboard.Sections.Single(s => s.Name == "Office");
+        Assert.Equal("Office", dashboard.SelectedGroup!.Label);
+        Assert.True(InSight(window.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("drop") && g.DataContext == office)));
+
+        // Something not shown (its group collapsed) can't be scrolled to: nothing happens.
+        nas.ToggleCommand.Execute(null);
+        Render();
+        view.Reveal(fan);
+
+        // Back: the dialog closes; then the widget is let go; then editing ends; then it is Android's (the app leaves).
+        dashboard.OpenAddWidgetCommand.Execute(null);
+        Render();
+        Assert.True(Back());
+        Assert.False(dashboard.IsAdding);
+        Assert.True(dashboard.HasSelected);
+        Assert.True(Back());
+        Assert.False(dashboard.HasSelected);
+        Assert.True(Back());
+        Assert.False(dashboard.IsEditing);
+        Assert.False(Back());
+
+        // The view lets go of a view model it no longer shows: no widget of it is kept in sight any more.
+        view.DataContext = null;
+        window.Height = 700;
+        Render();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task On_a_phone_the_keyboard_leaves_the_box_being_typed_in_in_sight()
+    {
+        await using var scene = await ScreenshotTests.HomelabAsync();
+        var window = ScreenshotTests.Phone(scene);
+        var main = (MainView)window.Content!;
+        var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
+        var dashboard = scene.ViewModel.Dashboard;
+        dashboard.IsEditing = true;
+        dashboard.Pick(dashboard.Sections[0].Widgets[1]);
+        dashboard.ShowsMore = true;
+        Render();
+
+        // The system bars' room, as Avalonia pads the view with it on Android: the view's, kept as it is.
+        var bars = new Thickness(0, 24, 0, 16);
+        main.Padding = bars;
+        var root = main.FindControl<Grid>("Root")!;
+        Render();
+
+        // Nothing typed in yet: the content ends above the keyboard (the bottom bar's room is the view's already), and
+        // there is no box to show. Told again, it stays so.
+        Assert.Null(TopLevel.GetTopLevel(main)!.InputPane); // headless has no on-screen keyboard: it is told where one is
+        var keyboard = new Rect(0, 480, 360, 300);
+        main.Keep(keyboard);
+        Render();
+        Assert.Equal(300 - 16, root.Margin.Bottom);
+        main.Keep(keyboard);
+        Render();
+        Assert.Equal(300 - 16, root.Margin.Bottom);
+        Assert.Equal(bars, main.Padding);
+
+        // The title's box, focused: above the keyboard.
+        var title = view.FindControl<TextBox>("TitleBox")!;
+        title.Focus();
+        main.Keep(keyboard);
+        Render();
+        Assert.True(title.TranslatePoint(new Point(0, title.Bounds.Height), window)!.Value.Y <= keyboard.Top);
+
+        // A keyboard that covers none of the content (the system bars' room took it in), or none at all: no room taken.
+        main.Keep(new Rect(0, 780 - 16, 360, 16));
+        Assert.Equal(0, root.Margin.Bottom);
+        main.Keep(default);
+        Assert.Equal(0, root.Margin.Bottom);
+        Assert.Equal(bars, main.Padding);
+        window.Close();
+    }
+
+    private static void Render()
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static Point Center(Visual visual) =>
+        visual.TranslatePoint(new Point(visual.Bounds.Width / 2, visual.Bounds.Height / 2), TopLevel.GetTopLevel(visual)!)!.Value;
+
+    private static Border Card(Window window, WidgetViewModel widget) =>
+        window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("tile") && b.DataContext == widget);
+
+    private static Border Part(Window window, WidgetViewModel widget, string part) =>
+        Card(window, widget).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains(part));
+
+    [AvaloniaFact]
     public async Task A_group_is_renamed_as_its_box_is_left()
     {
         await using var scene = await ScreenshotTests.HomelabAsync();
@@ -346,6 +591,7 @@ public sealed class DashboardViewTests
         dashboard.IsEditing = true;
         var cpu = dashboard.Sections[0].Widgets[1];
         dashboard.Select(cpu);
+        dashboard.ShowsMore = true; // its heading's boxes
         Dispatcher.UIThread.RunJobs();
         var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
         var (title, subtitle) = (view.FindControl<TextBox>("TitleBox")!, view.FindControl<TextBox>("SubtitleBox")!);

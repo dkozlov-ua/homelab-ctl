@@ -232,6 +232,9 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
 
     private DashboardViewModel Dashboard => _scene.ViewModel.Dashboard;
 
+    /// <summary>"2 × 1": the picked widget's columns by rows, as its bar shows them ("" with none picked).</summary>
+    private string SizeText => Dashboard.HasSelected ? $"{Dashboard.WidthText} × {Dashboard.HeightText}" : "";
+
     private WidgetSettings Find(string id) => HomelabCtl.Settings.Dashboard.Find(_scene.Homelab.Settings.Widgets, id)!;
 
     private static Vitals Full(params string[] volumes) => new()
@@ -334,6 +337,8 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         await _scene.ViewModel.Settings.ApplyUpsCodeCommand.ExecuteAsync();
         _scene.ShareUps(Scene.Status());
         Assert.Equal(["PC", "Desk", "Spacer"], Dashboard.Sources.Select(s => s.Label));
+        // Its first reading in (heard before it is read, it would be shown unreachable).
+        await HomelabCtl.Tests.Support.Wait.UntilAsync(() => _scene.Ups.Find(SharingHub.KeyOf(Scene.DeskUps))?.Status is not null, "the UPS's reading");
         // From here, the mesh tells of each reading: not while the test works the dashboard.
         _scene.Ui(() =>
         {
@@ -415,13 +420,13 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
             Dashboard.TallerCommand, Dashboard.ShorterCommand, Dashboard.RemoveSelectedCommand];
         Assert.False(Dashboard.HasSelected);
         Assert.All(commands, c => Assert.False(c.CanExecute(null)));
-        Assert.Equal(("", null), (Dashboard.SizeText, Dashboard.SelectedInto));
+        Assert.Equal(("", null), (SizeText, Dashboard.SelectedInto));
         Dashboard.SelectedInto = Dashboard.Groups[0]; // nothing picked: nothing to move
         Assert.Equal(2, Dashboard.Sections.Count);
 
         Dashboard.Select(cpu);
         Assert.True(cpu.IsSelected);
-        Assert.Equal((true, "1 × 1", "NAS"), (Dashboard.HasSelected, Dashboard.SizeText, Dashboard.SelectedInto!.Label));
+        Assert.Equal((true, "1 × 1", "NAS"), (Dashboard.HasSelected, SizeText, Dashboard.SelectedInto!.Label));
         Dashboard.MoveEarlierCommand.Execute(null);
         Assert.Equal([cpu, state], nas.Widgets.Take(2));
         Assert.False(Dashboard.MoveEarlierCommand.CanExecute(null));
@@ -431,26 +436,26 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         // Its size: within bounds, saved.
         while (Dashboard.WiderCommand.CanExecute(null)) Dashboard.WiderCommand.Execute(null);
         while (Dashboard.TallerCommand.CanExecute(null)) Dashboard.TallerCommand.Execute(null);
-        Assert.Equal(("4 × 3", 4, 3), (Dashboard.SizeText, cpu.Width, cpu.Height));
+        Assert.Equal(("4 × 3", 4, 3), (SizeText, cpu.Width, cpu.Height));
         Assert.Equal((4, 3), (Find(cpu.Id).Width, Find(cpu.Id).Height));
         Dashboard.NarrowerCommand.Execute(null);
         Dashboard.ShorterCommand.Execute(null);
-        Assert.Equal("3 × 2", Dashboard.SizeText);
+        Assert.Equal("3 × 2", SizeText);
         while (Dashboard.NarrowerCommand.CanExecute(null)) Dashboard.NarrowerCommand.Execute(null);
         while (Dashboard.ShorterCommand.CanExecute(null)) Dashboard.ShorterCommand.Execute(null);
-        Assert.Equal("1 × 1", Dashboard.SizeText);
+        Assert.Equal("1 × 1", SizeText);
 
         // A button is as short as half a row: then it has no heading to retitle.
         var wake = nas.Widgets.Single(w => w is CommandWidget { Button: "Wake up" });
         Dashboard.Select(wake);
         Assert.True(Dashboard.HasHeading);
         Dashboard.ShorterCommand.Execute(null);
-        Assert.Equal(("1 × ½", true, false, false), (Dashboard.SizeText, wake.IsHalf, Dashboard.HasHeading, Dashboard.ShorterCommand.CanExecute(null)));
+        Assert.Equal(("1 × ½", true, false, false), (SizeText, wake.IsHalf, Dashboard.HasHeading, Dashboard.ShorterCommand.CanExecute(null)));
         Assert.True(Find(wake.Id).IsHalf);
         Dashboard.TallerCommand.Execute(null);
-        Assert.Equal(("1 × 1", false, true), (Dashboard.SizeText, wake.IsHalf, Dashboard.HasHeading));
+        Assert.Equal(("1 × 1", false, true), (SizeText, wake.IsHalf, Dashboard.HasHeading));
         Dashboard.ResizeTo(wake, 1, -5);
-        Assert.Equal("1 × ½", Dashboard.SizeText);
+        Assert.Equal("1 × ½", SizeText);
         Dashboard.ResizeTo(cpu, 1, -5);
         Assert.Equal(1, cpu.Height);
         Dashboard.Select(cpu);
@@ -622,11 +627,11 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         // Resized: shown at once (within bounds), saved when let go.
         Dashboard.Select(cpu);
         Dashboard.ResizeTo(cpu, 9, 0);
-        Assert.Equal(("4 × 1", 1), (Dashboard.SizeText, Find(cpu.Id).Width));
+        Assert.Equal(("4 × 1", 1), (SizeText, Find(cpu.Id).Width));
         Dashboard.CommitSize(cpu);
         Assert.Equal(4, Find(cpu.Id).Width);
         Dashboard.ResizeTo(nas.Widgets[0], 3, 3); // not the one picked
-        Assert.Equal("4 × 1", Dashboard.SizeText);
+        Assert.Equal("4 × 1", SizeText);
     }
 
     [Fact]
@@ -842,6 +847,46 @@ public sealed class MainViewModelTests
         scene.ViewModel.Confirmation.ConfirmCommand.Execute(null);
         Assert.True(await second);
         Assert.Null(scene.ViewModel.Confirmation);
+    }
+
+    [Fact]
+    public async Task Back_cancels_the_question_then_steps_out_of_editing_on_the_dashboard_only()
+    {
+        await using var scene = new Scene();
+        await scene.StartAsync();
+        var main = scene.ViewModel;
+
+        // A question open: Back is its Cancel.
+        var asking = main.ConfirmAsync("Sure?", "Really.", "Yes");
+        Assert.True(main.Back());
+        Assert.False(await asking);
+        Assert.Null(main.Confirmation);
+
+        // Editing the dashboard, but on another tab: it isn't the dashboard's to step out of.
+        main.Dashboard.IsEditing = true;
+        main.SelectedTab = 2;
+        Assert.False(main.Back());
+        Assert.True(main.Dashboard.IsEditing);
+        main.SelectedTab = 0;
+        Assert.True(main.Back());
+        Assert.False(main.Dashboard.IsEditing);
+        Assert.False(main.Back());
+    }
+
+    [Fact]
+    public async Task An_empty_dashboard_says_where_its_widgets_come_from()
+    {
+        await using var scene = new Scene();
+        await scene.StartAsync();
+        var dashboard = scene.ViewModel.Dashboard;
+        Assert.StartsWith("No widgets yet. Add your devices on the Devices tab", dashboard.EmptyText);
+
+        // A device registered, its widgets removed: Edit adds them.
+        await scene.RegisterAsync(scene.Agent("nas", "NAS61BEFB", DeviceKind.Nas));
+        foreach (var widget in scene.Homelab.Settings.Widgets.ToList()) scene.Homelab.RemoveWidget(widget.Id);
+        Assert.True(dashboard.IsEmpty);
+        Assert.Equal("No widgets yet. Edit adds them: your devices' and your UPSes'.", dashboard.EmptyText);
+        Assert.Equal(("", ""), (dashboard.WidthText, dashboard.HeightText));
     }
 
     [Fact]

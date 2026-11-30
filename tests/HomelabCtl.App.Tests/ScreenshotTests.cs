@@ -60,6 +60,19 @@ public sealed class ScreenshotTests
         return scene;
     }
 
+    /// <summary>
+    /// The app as Android shows it, on a Galaxy S22 held upright (360 × 780): its view, in no window of the app's
+    /// own (whose least width is a PC's).
+    /// </summary>
+    internal static Window Phone(Scene scene)
+    {
+        var window = new Window { Content = new MainView { DataContext = scene.ViewModel }, Width = 360, Height = 780 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        return window;
+    }
+
     /// <summary>Waits for something another thread does, letting the dispatcher run meanwhile.</summary>
     internal static async Task UntilAsync(Func<bool> condition, int timeoutMs = 10_000)
     {
@@ -114,13 +127,6 @@ public sealed class ScreenshotTests
         scene.ViewModel.Confirmation!.CancelCommand.Execute(null);
         await confirm;
 
-        // A phone held upright: one column.
-        window.Width = 400;
-        window.Height = 860;
-        Assert.True(File.Exists(Capture(window, "phone")));
-        scene.ViewModel.SelectedTab = 1;
-        Assert.True(File.Exists(Capture(window, "phone-devices")));
-
         // The PC's buttons half a row high: two in each cell.
         (window.Width, window.Height, scene.ViewModel.SelectedTab) = (1180, 1500, 0);
         foreach (var button in Dashboard.All(scene.Homelab.Settings.Widgets).Where(w => w is { Target: "pc", IsButton: true }).ToList())
@@ -129,6 +135,34 @@ public sealed class ScreenshotTests
         scene.ViewModel.Dashboard.IsEditing = true;
         scene.ViewModel.Dashboard.Select(scene.ViewModel.Dashboard.Sections[1].Widgets.First(w => w.IsHalf));
         Assert.True(File.Exists(Capture(window, "dashboard-half-buttons-editing")));
+        scene.ViewModel.Dashboard.IsEditing = false;
         window.Close();
+
+        // A Galaxy S22 held upright: two columns; while editing, the dashboard keeps the screen, the picked widget's
+        // bar is small under it, and adding is a dialog.
+        var phone = Phone(scene);
+        var dashboard = scene.ViewModel.Dashboard;
+        Assert.True(File.Exists(Capture(phone, "phone")));
+        dashboard.IsEditing = true;
+        Assert.True(File.Exists(Capture(phone, "phone-editing")));
+        dashboard.Pick(dashboard.Sections[0].Widgets[1]);
+        Assert.True(File.Exists(Capture(phone, "phone-editing-picked")));
+        dashboard.ShowsMore = true;
+        Assert.True(File.Exists(Capture(phone, "phone-editing-more")));
+        dashboard.OpenAddWidgetCommand.Execute(null);
+        Assert.True(File.Exists(Capture(phone, "phone-adding")));
+        dashboard.IsEditing = false;
+        scene.ViewModel.SelectedTab = 1;
+        Assert.True(File.Exists(Capture(phone, "phone-devices")));
+        scene.ViewModel.SelectedTab = 2;
+        Assert.True(File.Exists(Capture(phone, "phone-settings")));
+        phone.Height = 1500; // all of it, unscrolled
+        Assert.True(File.Exists(Capture(phone, "phone-settings-full")));
+        (phone.Height, scene.ViewModel.SelectedTab) = (780, 0);
+        var asking = scene.Device("nas").Button(PowerAction.Shutdown).Command.ExecuteAsync();
+        Assert.True(File.Exists(Capture(phone, "phone-confirmation")));
+        scene.ViewModel.Confirmation!.CancelCommand.Execute(null);
+        await asking;
+        phone.Close();
     }
 }

@@ -20,13 +20,16 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
   - **A UPS's** (of the UPS Tools mesh): its *state* (on grid or on battery, and the PC it is read through), its
     *battery*, its *load* and the time left on battery.
   - **Spacers**: empty widgets, to line the others up.
-  - **Edit** adds a widget (whose: a device, a UPS or a spacer; which; into which group) or a group. A tap picks a
-    widget to move (its arrows, or into another group), resize or remove; or drag it by its handle to move it (onto a
-    group's heading: into that group), and by its corner to resize it (mouse, pen or finger). A button can be half as
-    high: then it shows the button only, and two such buttons in a row, as wide as each other, share a cell, one
-    above the other. A picked widget's title
-    and second line can be given text of their own, or hidden (the status dot stays). A group is renamed,
-    moved and removed (with its widgets) from its heading. Every change is saved at once.
+  - **Edit** adds a widget (whose: a device, a UPS or a spacer; which; into which group) or a group, each in a
+    dialog; what is added is shown, picked. A tap picks a widget (another tap, or its bar's ✕, lets go of it): a small
+    bar under the dashboard moves it (its arrows), resizes or removes it, and under **More** puts it in another group
+    and gives its title and second line text of their own, or hides them (the status dot stays). Or drag a widget by
+    its handle to move it (onto a group's heading: into that group), and by its corner to resize it, with a mouse, a
+    pen or a finger, in any direction; near the top or bottom of the screen the dashboard scrolls along. A finger that
+    scrolls the dashboard picks nothing. A button can be half as high: then it shows the button only, and two such
+    buttons in a row, as wide as each other, share a cell, one above the other. A group is renamed, moved and removed
+    (with its widgets) from its heading. Every change is saved at once. On Android, Back closes the dialog, then lets
+    go of the picked widget, then ends editing.
 - **Updates**: Settings → **Updates** → *Check for updates* looks for a newer release on GitHub, and *Update to X.Y.Z*
   downloads it, checks it against the SHA-256 GitHub lists for it, and installs it: on Windows its setup closes the
   app, updates it and opens it again; on Android, Android asks to confirm (the first time, to allow Homelab Control
@@ -233,4 +236,4 @@ the palette is UPS Tools'.
 - **No device of yours is touched.** The tests run agents on loopback, use documentation addresses (`192.0.2.x`)
   for anything that isn't, and fake `shutdown.exe`, `sc.exe`, `netsh.exe`, `poweroff` and the wake-up sender.
 - **Screenshots.** `dotnet test tests/HomelabCtl.App.Tests --filter ScreenshotTests -p:CollectCoverage=false` draws the dashboard, its editing,
-  the Devices and Settings tabs, a question and the phone layout into `tests/HomelabCtl.App.Tests/TestResults/screens`.
+  the Devices and Settings tabs, a question and the phone layout (a Galaxy S22's 360 × 780, editing included) into `tests/HomelabCtl.App.Tests/TestResults/screens`.

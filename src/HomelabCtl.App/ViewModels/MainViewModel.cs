@@ -81,6 +81,20 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     public Command DismissNoticeCommand { get; }
 
+    /// <summary>
+    /// Android's Back: cancels the question being asked, or steps out of editing the dashboard (its dialog, its picked
+    /// widget, editing itself); false: nothing to step out of, and the app goes to the background as usual.
+    /// </summary>
+    public bool Back()
+    {
+        if (Confirmation is { } question)
+        {
+            question.CancelCommand.Execute(null);
+            return true;
+        }
+        return SelectedTab == 0 && Dashboard.Back();
+    }
+
     public async Task StartAsync()
     {
         _homelab.Start();

@@ -18,9 +18,10 @@ public sealed record ItemChoice(WidgetSettings Widget, string Label);
 public sealed record GroupChoice(string? Id, string Label);
 
 /// <summary>
-/// The dashboard: its widgets in groups (or in none), in their order. While editing: adding widgets and groups, and
-/// picking a widget to move (its arrows, its group), resize or remove; or dragging it by its handle, or its corner
-/// to resize it. Every change is saved at once.
+/// The dashboard: its widgets in groups (or in none), in their order. While editing: adding widgets and groups (each
+/// in a dialog of its own, so that a phone's screen stays the dashboard's), and picking a widget to move (its arrows,
+/// its group), resize or remove; or dragging it by its handle, or its corner to resize it. Every change is saved at
+/// once, and the widget it was made to is shown (<see cref="RevealRequested"/>).
 /// </summary>
 public sealed class DashboardViewModel : ObservableObject
 {
@@ -44,12 +45,20 @@ public sealed class DashboardViewModel : ObservableObject
         _upsChoices = upsChoices;
         _confirm = confirm;
         EditCommand = new Command(() => IsEditing = !IsEditing);
-        AddCommand = new Command(Add, () => SelectedItem is not null);
-        AddGroupCommand = new Command(() =>
+        OpenAddWidgetCommand = new Command(() =>
         {
-            _homelab.AddGroup(NewGroupName);
-            NewGroupName = "";
+            RefreshSources();
+            IsAddingWidget = true;
         });
+        OpenAddGroupCommand = new Command(() =>
+        {
+            NewGroupName = "";
+            IsAddingGroup = true;
+        });
+        CloseAddingCommand = new Command(CloseAdding);
+        AddCommand = new Command(Add, () => SelectedItem is not null);
+        AddGroupCommand = new Command(AddGroup);
+        CloseSelectedCommand = new Command(() => Select(null));
         MoveEarlierCommand = new Command(() => MoveSelected(-1), () => Position() is { Index: > 0 });
         MoveLaterCommand = new Command(() => MoveSelected(+1), () => Position() is { } at && at.Index < at.Count - 1);
         WiderCommand = new Command(() => ResizeSelected(+1, 0), () => Selected?.Width < WidgetSettings.MaxWidth);
@@ -66,6 +75,11 @@ public sealed class DashboardViewModel : ObservableObject
 
     public bool IsEmpty { get; private set => Set(ref field, value); } = true;
 
+    /// <summary>What an empty dashboard says: where its widgets come from.</summary>
+    public string EmptyText => _homelab.Settings.Devices.Count == 0
+        ? "No widgets yet. Add your devices on the Devices tab: each one comes with a group of its widgets. Edit adds more, e.g. a UPS's."
+        : "No widgets yet. Edit adds them: your devices' and your UPSes'.";
+
     public bool IsEditing
     {
         get;
@@ -73,13 +87,63 @@ public sealed class DashboardViewModel : ObservableObject
         {
             if (!Set(ref field, value)) return;
             if (value) RefreshSources();
-            else Select(null);
+            else
+            {
+                CloseAdding();
+                Select(null);
+            }
         }
     }
 
     public Command EditCommand { get; }
 
-    // Adding.
+    /// <summary>
+    /// Asks the view to scroll something into sight: a widget (one picked, added, moved or resized) or a group's
+    /// heading (one added).
+    /// </summary>
+    public event Action<object>? RevealRequested;
+
+    /// <summary>
+    /// What Back does here: closes the dialog that is open, or lets go of the picked widget, or ends editing; false:
+    /// none of them was there to close.
+    /// </summary>
+    public bool Back()
+    {
+        if (IsAdding) CloseAdding();
+        else if (Selected is not null) Select(null);
+        else if (IsEditing) IsEditing = false;
+        else return false;
+        return true;
+    }
+
+    // Adding: a dialog for a widget, another for a group.
+
+    public bool IsAddingWidget
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value)) OnPropertyChanged(nameof(IsAdding));
+        }
+    }
+
+    public bool IsAddingGroup
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value)) OnPropertyChanged(nameof(IsAdding));
+        }
+    }
+
+    /// <summary>One of the dialogs is open.</summary>
+    public bool IsAdding => IsAddingWidget || IsAddingGroup;
+
+    public Command OpenAddWidgetCommand { get; }
+    public Command OpenAddGroupCommand { get; }
+    public Command CloseAddingCommand { get; }
+
+    private void CloseAdding() => IsAddingWidget = IsAddingGroup = false;
 
     /// <summary>The registered devices, the UPSes of the mesh, and a spacer.</summary>
     public ObservableCollection<SourceChoice> Sources { get; } = [];
@@ -129,8 +193,11 @@ public sealed class DashboardViewModel : ObservableObject
 
     public bool HasSelected => Selected is not null;
 
-    /// <summary>"2 × 1": columns by rows; "1 × ½" for a button half a row high.</summary>
-    public string SizeText => Selected is { } widget ? $"{widget.Width} × {(widget.IsHalf ? "½" : widget.Height)}" : "";
+    /// <summary>How many columns the picked widget takes, between its Narrower and Wider buttons.</summary>
+    public string WidthText => Selected is { } widget ? $"{widget.Width}" : "";
+
+    /// <summary>How many rows: "½" for a button half a row high.</summary>
+    public string HeightText => Selected is { } widget ? widget.IsHalf ? "½" : $"{widget.Height}" : "";
 
     /// <summary>The group the picked widget is in; set: it moves to the end of another.</summary>
     public GroupChoice? SelectedInto
@@ -138,10 +205,16 @@ public sealed class DashboardViewModel : ObservableObject
         get => Selected is { } widget ? Groups.FirstOrDefault(g => g.Id == Dashboard.GroupOf(_homelab.Settings.Widgets, widget.Id)?.Id) : null;
         set
         {
-            if (Selected is { } widget && value is not null && value != SelectedInto) _homelab.MoveWidget(widget.Id, value.Id, int.MaxValue);
+            if (Selected is not { } widget || value is null || value == SelectedInto) return;
+            _homelab.MoveWidget(widget.Id, value.Id, int.MaxValue);
+            Reveal(widget);
         }
     }
 
+    /// <summary>The picked widget's group and heading are shown too, not only its place and size.</summary>
+    public bool ShowsMore { get; set => Set(ref field, value); }
+
+    public Command CloseSelectedCommand { get; }
     public Command MoveEarlierCommand { get; }
     public Command MoveLaterCommand { get; }
     public Command WiderCommand { get; }
@@ -208,6 +281,20 @@ public sealed class DashboardViewModel : ObservableObject
         foreach (var widget in _widgets.Values) widget.Refresh();
     }
 
+    /// <summary>A widget tapped while editing: picked (<see cref="Pick"/>); the one picked already: let go.</summary>
+    public void Tap(WidgetViewModel widget)
+    {
+        if (widget == Selected) Select(null);
+        else Pick(widget);
+    }
+
+    /// <summary>Picks a widget and shows it: its bar, under the dashboard, may cover where it was.</summary>
+    public void Pick(WidgetViewModel widget)
+    {
+        Select(widget);
+        Reveal(widget);
+    }
+
     /// <summary>Picks a widget to move, resize or remove (null: none).</summary>
     public void Select(WidgetViewModel? widget)
     {
@@ -224,7 +311,8 @@ public sealed class DashboardViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasSelected));
         OnPropertyChanged(nameof(HasHeading));
-        OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(WidthText));
+        OnPropertyChanged(nameof(HeightText));
         OnPropertyChanged(nameof(SelectedInto));
         foreach (var command in new[] { MoveEarlierCommand, MoveLaterCommand, WiderCommand, NarrowerCommand, TallerCommand, ShorterCommand, RemoveSelectedCommand })
             command.Refresh();
@@ -243,10 +331,16 @@ public sealed class DashboardViewModel : ObservableObject
     {
         var at = Position()!.Value;
         _homelab.MoveWidget(Selected!.Id, at.Group, at.Index + delta);
+        Reveal(Selected);
     }
 
-    private void ResizeSelected(int wider, int taller) =>
+    private void ResizeSelected(int wider, int taller)
+    {
         _homelab.ResizeWidget(Selected!.Id, Selected.Width + wider, Selected.Height + taller);
+        Reveal(Selected);
+    }
+
+    private void Reveal(object shown) => RevealRequested?.Invoke(shown);
 
     // Dragging.
 
@@ -365,7 +459,28 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
-    private void Add() => _homelab.AddWidget(SelectedItem!.Widget, SelectedGroup?.Id);
+    /// <summary>
+    /// Adds the widget (its group opened, if it was collapsed), and picks it, in sight: on a phone it may well be
+    /// below what the screen shows.
+    /// </summary>
+    private void Add()
+    {
+        var group = SelectedGroup?.Id;
+        if (Sections.FirstOrDefault(s => s.IsGroup && s.Id == group) is { IsCollapsed: true }) _homelab.CollapseGroup(group!, false);
+        var added = _widgets[_homelab.AddWidget(SelectedItem!.Widget, group).Id]; // the settings' change has made it
+        CloseAdding();
+        Pick(added);
+    }
+
+    /// <summary>Adds the group, shows it, and makes it where widgets are added next.</summary>
+    private void AddGroup()
+    {
+        var group = _homelab.AddGroup(NewGroupName);
+        NewGroupName = "";
+        CloseAdding();
+        SelectedGroup = Groups.First(g => g.Id == group.Id);
+        Reveal(Sections.First(s => s.Id == group.Id));
+    }
 
     // Following the settings.
 
@@ -410,6 +525,7 @@ public sealed class DashboardViewModel : ObservableObject
         }
         foreach (var section in Sections) section.Refresh();
         IsEmpty = _homelab.Settings.Widgets.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
 
         var choices = new List<GroupChoice> { new(null, "No group") };
         choices.AddRange(Sections.Where(s => s.IsGroup).Select(s => new GroupChoice(s.Id, s.Name)));

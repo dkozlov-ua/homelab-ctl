@@ -5,7 +5,9 @@
              x:Class="HomelabCtl.App.Views.MainView"
              x:DataType="vm:MainViewModel"
              Background="{DynamicResource PageBrush}">
-    <Grid RowDefinitions="*,Auto">
+    <!-- Its padding is Avalonia's, on Android: the system bars' room (TopLevel.AutoSafeAreaPadding). The keyboard's
+         is this grid's margin (MainView.Keep). -->
+    <Grid Name="Root" RowDefinitions="*,Auto">
         <TabControl SelectedIndex="{Binding SelectedTab}" Padding="0" Margin="6,4,6,0">
             <TabItem Header="Dashboard" AutomationProperties.AutomationId="DashboardTab">
                 <views:DashboardView DataContext="{Binding Dashboard}" />

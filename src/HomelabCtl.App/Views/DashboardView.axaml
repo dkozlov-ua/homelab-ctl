@@ -111,7 +111,10 @@
         </DataTemplate>
     </UserControl.DataTemplates>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <!-- The page: its heading, then the dashboard (and, while editing, what adds to it), which scrolls; under it, the
+         picked widget's bar; over it all, a dialog that adds a widget or a group. Nothing but the dashboard takes
+         the room a phone's screen has. -->
+    <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Margin="6,8,6,0">
             <TextBlock Classes="page" Text="Dashboard" />
             <ToggleButton Grid.Column="1" Name="EditButton" IsChecked="{Binding IsEditing}" VerticalAlignment="Center"
@@ -125,131 +128,20 @@
             </ToggleButton>
         </Grid>
 
-        <!-- Adding a widget or a group, while editing. -->
-        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsEditing}">
-            <StackPanel Spacing="8">
-                <TextBlock Classes="title" Text="Add a widget" />
-                <WrapPanel>
-                    <StackPanel Margin="0,0,8,8" Spacing="4">
-                        <TextBlock Classes="caption" Text="Device or UPS" />
-                        <ComboBox Name="SourcePicker" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" MinWidth="180"
-                                  AutomationProperties.Name="Device or UPS">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate DataType="vm:SourceChoice">
-                                    <TextBlock Text="{Binding Label}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Margin="0,0,8,8" Spacing="4">
-                        <TextBlock Classes="caption" Text="Widget" />
-                        <ComboBox Name="ItemPicker" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" MinWidth="180"
-                                  AutomationProperties.Name="Widget">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate DataType="vm:ItemChoice">
-                                    <TextBlock Text="{Binding Label}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Margin="0,0,8,8" Spacing="4">
-                        <TextBlock Classes="caption" Text="Into group" />
-                        <ComboBox Name="GroupPicker" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" MinWidth="150"
-                                  AutomationProperties.Name="Into group">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate DataType="vm:GroupChoice">
-                                    <TextBlock Text="{Binding Label}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                    <Button Name="AddButton" Content="Add" Command="{Binding AddCommand}" Classes="accent" Margin="0,0,8,8"
-                            VerticalAlignment="Bottom" />
-                </WrapPanel>
-                <WrapPanel>
-                    <TextBox Name="GroupName" Text="{Binding NewGroupName}" PlaceholderText="New group's name" MinWidth="180" Margin="0,0,8,8"
-                             AutomationProperties.Name="New group's name">
-                        <TextBox.KeyBindings>
-                            <KeyBinding Gesture="Enter" Command="{Binding AddGroupCommand}" />
-                        </TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Name="AddGroupButton" Content="Add group" Command="{Binding AddGroupCommand}" Margin="0,0,8,8" />
-                </WrapPanel>
-                <TextBlock Classes="detail" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Classes="detail" Text="Tap a widget to change it. Drag it by its handle to move it, or by its corner to resize it. A button can be half as high: two of them in a row share a cell." />
-            </StackPanel>
-        </Border>
-
-        <!-- The widget picked: move, group, resize, remove. -->
-        <Border Grid.Row="2" Classes="card" Name="SelectedBar" IsVisible="{Binding HasSelected}">
+        <ScrollViewer Grid.Row="1" Name="Scroller">
             <StackPanel>
-                <WrapPanel>
-                    <TextBlock Classes="title one" Text="{Binding Selected.Label}" VerticalAlignment="Center" MaxWidth="260" Margin="0,0,12,8" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
-                        <Button Classes="icon" Command="{Binding MoveEarlierCommand}" AutomationProperties.Name="Move earlier" ToolTip.Tip="Move earlier">
-                            <PathIcon Data="{StaticResource IconLeft}" />
-                        </Button>
-                        <Button Classes="icon" Command="{Binding MoveLaterCommand}" AutomationProperties.Name="Move later" ToolTip.Tip="Move later">
-                            <PathIcon Data="{StaticResource IconRight}" />
-                        </Button>
+                <!-- While editing: what adds widgets and groups, and how widgets are changed. It scrolls away. -->
+                <Border Classes="card" Name="EditBar" IsVisible="{Binding IsEditing}">
+                    <StackPanel Spacing="8">
+                        <WrapPanel>
+                            <Button Name="AddWidgetButton" Content="Add widget" Command="{Binding OpenAddWidgetCommand}" Classes="accent" Margin="0,0,8,0" />
+                            <Button Name="AddGroupButton" Content="Add group" Command="{Binding OpenAddGroupCommand}" />
+                        </WrapPanel>
+                        <TextBlock Classes="detail" Text="Tap a widget to change it. Drag it by its handle to move it, or by its corner to resize it. A button can be half as high: two of them in a row share a cell." />
                     </StackPanel>
-                    <ComboBox Name="IntoPicker" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedInto}" MinWidth="150" Margin="0,0,12,8"
-                              AutomationProperties.Name="Group" ToolTip.Tip="Move to a group">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate DataType="vm:GroupChoice">
-                                <TextBlock Text="{Binding Label}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
-                        <TextBlock Classes="caption" Text="Width" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <Button Classes="icon" Command="{Binding NarrowerCommand}" AutomationProperties.Name="Narrower" ToolTip.Tip="Narrower">
-                            <PathIcon Data="{StaticResource IconMinus}" />
-                        </Button>
-                        <Button Classes="icon" Command="{Binding WiderCommand}" AutomationProperties.Name="Wider" ToolTip.Tip="Wider">
-                            <PathIcon Data="{StaticResource IconPlus}" />
-                        </Button>
-                        <TextBlock Classes="caption" Text="Height" VerticalAlignment="Center" Margin="10,0,4,0" />
-                        <Button Classes="icon" Command="{Binding ShorterCommand}" AutomationProperties.Name="Shorter" ToolTip.Tip="Shorter">
-                            <PathIcon Data="{StaticResource IconMinus}" />
-                        </Button>
-                        <Button Classes="icon" Command="{Binding TallerCommand}" AutomationProperties.Name="Taller" ToolTip.Tip="Taller">
-                            <PathIcon Data="{StaticResource IconPlus}" />
-                        </Button>
-                        <TextBlock Classes="caption" Text="{Binding SizeText}" VerticalAlignment="Center" Margin="10,0,0,0" />
-                    </StackPanel>
-                    <Button Content="Remove" Command="{Binding RemoveSelectedCommand}" Margin="0,0,0,8" />
-                </WrapPanel>
-                <!-- Its heading: its own text (empty: what it says by itself, which the box shows greyed), or hidden. -->
-                <WrapPanel Name="HeadingEditor" IsVisible="{Binding HasHeading}">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
-                        <TextBlock Classes="caption" Text="Title" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBox Name="TitleBox" Text="{Binding EditedTitle}" PlaceholderText="{Binding Selected.Title}" Width="190"
-                                 AutomationProperties.Name="Title" IsEnabled="{Binding TitleShown}">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding ApplyHeadingCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                        <CheckBox Name="TitleShownBox" Content="Show" IsChecked="{Binding TitleShown}" Margin="8,0,0,0" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Classes="caption" Text="Second line" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBox Name="SubtitleBox" Text="{Binding EditedSubtitle}" PlaceholderText="{Binding Selected.Subtitle}" Width="190"
-                                 AutomationProperties.Name="Second line" IsEnabled="{Binding SubtitleShown}">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding ApplyHeadingCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                        <CheckBox Name="SubtitleShownBox" Content="Show" IsChecked="{Binding SubtitleShown}" Margin="8,0,0,0" />
-                    </StackPanel>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
+                </Border>
 
-        <ScrollViewer Grid.Row="3" Name="Scroller">
-            <Grid>
-                <TextBlock Classes="caption" Margin="12" IsVisible="{Binding IsEmpty}"
-                           Text="No widgets yet. Add your devices on the Devices tab: each one comes with a group of its widgets. Edit adds more, e.g. a UPS's." />
+                <TextBlock Name="EmptyText" Classes="caption" Margin="12" IsVisible="{Binding IsEmpty}" Text="{Binding EmptyText}" />
                 <ItemsControl Name="SectionList" ItemsSource="{Binding Sections}" Margin="0,0,0,12">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:SectionViewModel">
@@ -331,7 +223,149 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </Grid>
+            </StackPanel>
         </ScrollViewer>
+
+        <!-- The picked widget: move, resize, remove; More: its group and heading. Under the dashboard, small, so that
+             the widget stays in sight above it (the view scrolls it there). -->
+        <Border Grid.Row="2" Classes="card" Name="SelectedBar" IsVisible="{Binding HasSelected}">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+                    <TextBlock Classes="title one" Text="{Binding Selected.Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">
+                        <Button Classes="icon" Command="{Binding MoveEarlierCommand}" AutomationProperties.Name="Move earlier" ToolTip.Tip="Move earlier">
+                            <PathIcon Data="{StaticResource IconLeft}" />
+                        </Button>
+                        <Button Classes="icon" Command="{Binding MoveLaterCommand}" AutomationProperties.Name="Move later" ToolTip.Tip="Move later">
+                            <PathIcon Data="{StaticResource IconRight}" />
+                        </Button>
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="icon" Name="CloseSelectedButton" Command="{Binding CloseSelectedCommand}"
+                            AutomationProperties.Name="Close" ToolTip.Tip="Done with this widget">
+                        <PathIcon Data="{StaticResource IconClose}" />
+                    </Button>
+                </Grid>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+                        <TextBlock Classes="caption" Text="Width" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <Button Classes="icon" Command="{Binding NarrowerCommand}" AutomationProperties.Name="Narrower" ToolTip.Tip="Narrower">
+                            <PathIcon Data="{StaticResource IconMinus}" />
+                        </Button>
+                        <TextBlock Classes="caption" Text="{Binding WidthText}" VerticalAlignment="Center" MinWidth="16" TextAlignment="Center" Margin="2,0" />
+                        <Button Classes="icon" Command="{Binding WiderCommand}" AutomationProperties.Name="Wider" ToolTip.Tip="Wider">
+                            <PathIcon Data="{StaticResource IconPlus}" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+                        <TextBlock Classes="caption" Text="Height" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <Button Classes="icon" Command="{Binding ShorterCommand}" AutomationProperties.Name="Shorter" ToolTip.Tip="Shorter">
+                            <PathIcon Data="{StaticResource IconMinus}" />
+                        </Button>
+                        <TextBlock Classes="caption" Text="{Binding HeightText}" VerticalAlignment="Center" MinWidth="16" TextAlignment="Center" Margin="2,0" />
+                        <Button Classes="icon" Command="{Binding TallerCommand}" AutomationProperties.Name="Taller" ToolTip.Tip="Taller">
+                            <PathIcon Data="{StaticResource IconPlus}" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Spacing="8">
+                        <Button Content="Remove" Command="{Binding RemoveSelectedCommand}" />
+                        <ToggleButton Name="MoreButton" Content="More" IsChecked="{Binding ShowsMore}" ToolTip.Tip="Its group, its title and its second line" />
+                    </StackPanel>
+                </WrapPanel>
+                <!-- More: its group; its heading, its own text (empty: what it says by itself, which the box shows
+                     greyed), or hidden. -->
+                <WrapPanel IsVisible="{Binding ShowsMore}">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
+                        <TextBlock Classes="caption" Text="Group" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox Name="IntoPicker" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedInto}" MinWidth="150"
+                                  AutomationProperties.Name="Group" ToolTip.Tip="Move to a group">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="vm:GroupChoice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <WrapPanel Name="HeadingEditor" IsVisible="{Binding HasHeading}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
+                            <TextBlock Classes="caption" Text="Title" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Name="TitleBox" Text="{Binding EditedTitle}" PlaceholderText="{Binding Selected.Title}" Width="170"
+                                     AutomationProperties.Name="Title" IsEnabled="{Binding TitleShown}">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding ApplyHeadingCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <CheckBox Name="TitleShownBox" Content="Show" IsChecked="{Binding TitleShown}" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Classes="caption" Text="Second line" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Name="SubtitleBox" Text="{Binding EditedSubtitle}" PlaceholderText="{Binding Selected.Subtitle}" Width="130"
+                                     AutomationProperties.Name="Second line" IsEnabled="{Binding SubtitleShown}">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding ApplyHeadingCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <CheckBox Name="SubtitleShownBox" Content="Show" IsChecked="{Binding SubtitleShown}" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </WrapPanel>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Adding a widget, or a group: a dialog over the page, closed as it adds (or by Cancel, or Back). -->
+        <Grid Grid.RowSpan="3" Name="AddOverlay" Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsAdding}">
+            <Border Classes="card" MaxWidth="440" Margin="12" VerticalAlignment="Center">
+                <Panel>
+                    <StackPanel Name="AddWidgetDialog" Spacing="4" IsVisible="{Binding IsAddingWidget}">
+                        <TextBlock Classes="title" Text="Add a widget" Margin="0,0,0,6" />
+                        <TextBlock Classes="caption" Text="Device or UPS" />
+                        <ComboBox Name="SourcePicker" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Device or UPS" Margin="0,0,0,6">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="vm:SourceChoice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="caption" Text="Widget" />
+                        <ComboBox Name="ItemPicker" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Widget" Margin="0,0,0,6">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="vm:ItemChoice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="caption" Text="Into group" />
+                        <ComboBox Name="GroupPicker" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Into group" Margin="0,0,0,6">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="vm:GroupChoice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="detail" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+                            <Button Content="Cancel" Command="{Binding CloseAddingCommand}" />
+                            <Button Name="AddButton" Content="Add" Command="{Binding AddCommand}" Classes="accent" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Name="AddGroupDialog" Spacing="4" IsVisible="{Binding IsAddingGroup}">
+                        <TextBlock Classes="title" Text="Add a group" Margin="0,0,0,6" />
+                        <TextBlock Classes="caption" Text="Its name" />
+                        <TextBox Name="GroupName" Text="{Binding NewGroupName}" PlaceholderText="e.g. Office" AutomationProperties.Name="New group's name">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding AddGroupCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+                            <Button Content="Cancel" Command="{Binding CloseAddingCommand}" />
+                            <Button Name="AddGroupConfirm" Content="Add group" Command="{Binding AddGroupCommand}" Classes="accent" />
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>
