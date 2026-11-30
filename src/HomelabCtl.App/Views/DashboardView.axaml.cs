@@ -77,8 +77,9 @@ public partial class DashboardView : UserControl
     /// <summary>Scrolls a widget's card, or a group's heading, into sight; nothing, if it isn't shown (its group is collapsed).</summary>
     internal void Reveal(object shown)
     {
+        // A collapsed group's cards are there, hidden.
         Control? control = shown is WidgetViewModel
-            ? SectionList.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("tile") && b.DataContext == shown)
+            ? SectionList.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("tile") && b.DataContext == shown && b.IsEffectivelyVisible)
             : SectionList.GetVisualDescendants().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("drop") && g.DataContext == shown);
         control?.BringIntoView();
     }

@@ -211,6 +211,14 @@ public sealed class DashboardViewTests
         Drag(Center(Card(shutdown)), Center(Card(shutdown)));
         Assert.Null(dashboard.Selected);
 
+        // Let go far from where it went down, with no move between (no tap); let go on a widget it didn't go down on.
+        window.MouseDown(Center(Card(shutdown)), MouseButton.Left);
+        window.MouseUp(Center(Card(nas.Widgets[2])), MouseButton.Left);
+        Assert.Null(dashboard.Selected);
+        window.MouseDown(new Point(600, 5), MouseButton.Left);
+        window.MouseUp(Center(Card(shutdown)), MouseButton.Left);
+        Assert.Null(dashboard.Selected);
+
         // By the handle: it follows the pointer, between widgets it stays, and it is saved where it is dropped, picked.
         window.MouseDown(Center(Part(first, "handle")), MouseButton.Left);
         var card = Card(first);
