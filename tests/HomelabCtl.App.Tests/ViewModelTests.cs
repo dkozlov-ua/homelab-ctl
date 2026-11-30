@@ -297,6 +297,41 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_nas_that_tells_how_its_disks_are_gets_a_widget_for_them()
+    {
+        var agent = _scene.Agent("nas", "NAS", DeviceKind.Nas);
+        var healthy = Full("Volume 1") with
+        {
+            Disks = [new DiskHealth("Disk 1", "GOOD", true), new DiskHealth("Disk 2", "GOOD", true)],
+            Arrays = [new RaidArray("md1", "Volume 1", "raid1", 2, 0, "idle", null)],
+        };
+        agent.Vitals = () => healthy;
+        var device = await _scene.RegisterAsync(agent);
+
+        var group = Assert.Single(Dashboard.Sections);
+        var disks = Assert.IsType<MeterWidget>(group.Widgets.Single(w => w.Settings.Kind == WidgetKind.Disks));
+        Assert.Equal(("Disks", "NAS", "NAS · Disks", 2), (disks.Title, disks.Subtitle, disks.Label, disks.Width)); // words, as a state's
+        Assert.Same(device.Disks, disks.Meter);
+        Assert.Equal(("Healthy", "2 disks, SMART good", Tone.Good, false), (device.Disks.Value, device.Disks.Detail, device.Disks.Tone, device.Disks.HasBar));
+        Assert.Equal(WidgetKind.Wake, group.Widgets[group.Widgets.IndexOf(disks) + 1].Settings.Kind); // after the other stats
+
+        // A disk gone from the array: the next reading says so.
+        agent.Vitals = () => healthy with { Arrays = [new RaidArray("md1", "Volume 1", "raid1", 2, 1, "idle", null)] };
+        await _scene.Homelab.Monitor("nas")!.PollAsync();
+        Assert.Equal(("Degraded", "Volume 1: 1 of 2 disks", Tone.Bad), (device.Disks.Value, device.Disks.Detail, device.Disks.Tone));
+
+        // It can be added again from Edit; a device that doesn't tell (an older agent, a PC) doesn't offer it.
+        Dashboard.IsEditing = true;
+        Dashboard.SelectedSource = Dashboard.Sources[0];
+        Assert.Contains("Disks", Dashboard.Items.Select(i => i.Label));
+        agent.Vitals = () => Full("Volume 1");
+        await _scene.Homelab.Monitor("nas")!.PollAsync();
+        Assert.Equal(("—", "Not reported"), (device.Disks.Value, device.Disks.Detail));
+        Dashboard.RefreshSources();
+        Assert.DoesNotContain("Disks", Dashboard.Items.Select(i => i.Label));
+    }
+
+    [Fact]
     public async Task Adding_picks_whose_widget_which_and_into_what_group()
     {
         Dashboard.IsEditing = true;
@@ -343,7 +378,7 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
         _scene.Ui(() =>
         {
             Dashboard.SelectedSource = Dashboard.Sources[1];
-            Assert.Equal(["State", "Battery", "Load"], Dashboard.Items.Select(i => i.Label));
+            Assert.Equal(["State", "Battery", "Load", "Grid"], Dashboard.Items.Select(i => i.Label));
             Dashboard.NewGroupName = " UPS ";
             Dashboard.AddGroupCommand.Execute(null);
             Assert.Equal("", Dashboard.NewGroupName);
@@ -354,23 +389,24 @@ public sealed class DashboardViewModelTests : IAsyncLifetime
                 Dashboard.AddCommand.Execute(null);
             }
             var ups = Dashboard.Sections.Single(s => s.Name == "UPS").Widgets;
-            Assert.Equal(["Desk · State", "Desk · Battery", "Desk · Load"], ups.Select(w => w.Label));
-            Assert.Equal([("Desk", "On grid"), ("Battery", "Desk"), ("Load", "Desk")], ups.Select(w => (w.Title, w.Subtitle)));
+            Assert.Equal(["Desk · State", "Desk · Battery", "Desk · Load", "Desk · Grid"], ups.Select(w => w.Label));
+            Assert.Equal([("Desk", "On grid"), ("Battery", "Desk"), ("Load", "Desk"), ("Grid", "Desk")], ups.Select(w => (w.Title, w.Subtitle)));
             Assert.IsType<UpsStateWidget>(ups[0]);
             Assert.Equal("Desk", Assert.IsType<UpsBatteryWidget>(ups[1]).Ups.Title);
             Assert.Same(((UpsBatteryWidget)ups[1]).Ups, Assert.IsType<UpsLoadWidget>(ups[2]).Ups);
+            Assert.Same(((UpsBatteryWidget)ups[1]).Ups, Assert.IsType<UpsGridWidget>(ups[3]).Ups);
             Assert.Equal(2, ups[0].Width);
 
             // The choices stay while the lists are refreshed.
             Dashboard.RefreshSources();
-            Assert.Equal(("Desk", "Load", "UPS"), (Dashboard.SelectedSource!.Label, Dashboard.SelectedItem!.Label, Dashboard.SelectedGroup!.Label));
+            Assert.Equal(("Desk", "Grid", "UPS"), (Dashboard.SelectedSource!.Label, Dashboard.SelectedItem!.Label, Dashboard.SelectedGroup!.Label));
 
             // The group picked removed: none picked. No group picked (a list that let go of it): at the end of the dashboard.
             _scene.Homelab.RemoveWidget(Dashboard.Sections.Single(s => s.Name == "UPS").Id!);
             Assert.Equal("No group", Dashboard.SelectedGroup!.Label);
             Dashboard.SelectedGroup = null;
             Dashboard.AddCommand.Execute(null);
-            Assert.IsType<UpsLoadWidget>(Dashboard.Sections[^1].Widgets[^1]);
+            Assert.IsType<UpsGridWidget>(Dashboard.Sections[^1].Widgets[^1]);
             Assert.Equal("No group", Dashboard.SelectedGroup!.Label);
 
             // Nothing picked, or a device gone meanwhile: nothing to add.
@@ -911,6 +947,38 @@ public sealed class MainViewModelTests
     }
 }
 
+/// <summary>What the Disks widget says, the worst first.</summary>
+public sealed class DiskHealthTests
+{
+    private static readonly DiskHealth Good1 = new("Disk 1", "GOOD", true);
+    private static readonly DiskHealth Good2 = new("Disk 2", "GOOD", true);
+
+    private static RaidArray Array(string volume, int missing = 0, string action = "idle", double? progress = null) =>
+        new("md1", volume, "raid1", 2, missing, action, progress);
+
+    [Fact]
+    public void Healthy_says_how_many_disks_were_checked()
+    {
+        Assert.Equal(("Healthy", "2 disks, SMART good", Tone.Good), DeviceViewModel.DiskHealthOf([Good1, Good2], [Array("Volume 1")]));
+        Assert.Equal(("Healthy", "1 disk, SMART good", Tone.Good), DeviceViewModel.DiskHealthOf([Good1], []));
+        Assert.Equal(("Healthy", "RAID in sync", Tone.Good), DeviceViewModel.DiskHealthOf([], [Array("/")])); // a Linux PC: arrays only
+        // A check of an array (a scrub) is no problem.
+        Assert.Equal(("Healthy", "Volume 1: checking 12 %", Tone.Good), DeviceViewModel.DiskHealthOf([Good1], [Array("Volume 1", action: "check", progress: 12.3)]));
+    }
+
+    [Fact]
+    public void Problems_come_worst_first_and_each_is_told()
+    {
+        Assert.Equal(("Rebuilding", "Volume 1: rebuilding 42 %", Tone.Warning),
+            DeviceViewModel.DiskHealthOf([Good1], [Array("Volume 1", missing: 1, action: "recover", progress: 42)]));
+        Assert.Equal(("Syncing", "Volume 2: syncing", Tone.Warning), DeviceViewModel.DiskHealthOf([Good1], [Array("Volume 2", action: "resync")]));
+        Assert.Equal(("Unhealthy", "Disk 2: SMART Abnormal · Volume 1: rebuilding", Tone.Bad),
+            DeviceViewModel.DiskHealthOf([Good1, new("Disk 2", "Abnormal", false)], [Array("Volume 1", missing: 1, action: "recover")]));
+        Assert.Equal(("Degraded", "Volume 1: 1 of 2 disks · Disk 2: SMART Warning", Tone.Bad),
+            DeviceViewModel.DiskHealthOf([new("Disk 2", "Warning", false)], [Array("Volume 1", missing: 1)]));
+    }
+}
+
 /// <summary>What a UPS widget says for each reading.</summary>
 public sealed class UpsViewModelTests
 {
@@ -947,6 +1015,29 @@ public sealed class UpsViewModelTests
         Assert.Equal(("Online", Tone.Good, "—", Tone.Neutral, "—", ""), (ups.StateText, ups.StateTone, ups.BatteryText, ups.BatteryTone, ups.LoadText, ups.LoadDetail));
         var onBattery = Show(new UpsStatus { Timestamp = default, GridPresent = false });
         Assert.Equal(("On battery", ""), (onBattery.StateText, onBattery.LoadDetail)); // no estimate of the time left
+    }
+
+    [Fact]
+    public void The_grid_its_voltage_and_what_is_drawn()
+    {
+        var ups = Show(Scene.Status(grid: true, input: 160, volts: 231.4));
+        Assert.Equal(("231 V", Tone.Good, "Drawing 160 W"), (ups.GridText, ups.GridTone, ups.GridDetail));
+        Assert.Equal(("195 V", Tone.Warning, "Low voltage · drawing 160 W"), Grid(Scene.Status(input: 160, volts: 195)));
+        Assert.Equal(("256 V", Tone.Warning, "High voltage"), Grid(Scene.Status(volts: 256) with { AcInputW = null }));
+        Assert.Equal(("121 V", Tone.Good, ""), Grid(Scene.Status(volts: 121) with { AcInputW = null })); // a 120 V grid
+        Assert.Equal(("105 V", Tone.Warning, "Low voltage · drawing 0 W"), Grid(Scene.Status(volts: 105)));
+        // Off the grid; a UPS that doesn't tell the voltage (or says 0 V); no reading.
+        Assert.Equal(("Off", Tone.Warning, "On battery"), Grid(Scene.Status(grid: false, volts: 0)));
+        Assert.Equal(("160 W", Tone.Good, "Drawn from the grid"), Grid(Scene.Status(input: 160)));
+        Assert.Equal(("160 W", Tone.Good, "Drawn from the grid"), Grid(Scene.Status(input: 160, volts: 0)));
+        Assert.Equal(("—", Tone.Neutral, ""), Grid(new UpsStatus { Timestamp = default }));
+        Assert.Equal(("—", Tone.Neutral, ""), Grid(null));
+
+        static (string, Tone, string) Grid(UpsStatus? status)
+        {
+            var ups = Show(status, error: status is null ? "No device is connected to it" : null);
+            return (ups.GridText, ups.GridTone, ups.GridDetail);
+        }
     }
 
     [Fact]

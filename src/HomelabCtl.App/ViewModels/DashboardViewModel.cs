@@ -443,6 +443,7 @@ public sealed class DashboardViewModel : ObservableObject
             yield return Item(WidgetKind.UpsState, "State");
             yield return Item(WidgetKind.UpsBattery, "Battery");
             yield return Item(WidgetKind.UpsLoad, "Load");
+            yield return Item(WidgetKind.UpsGrid, "Grid");
         }
         else if (_homelab.Device(source.Id) is { } device)
         {
@@ -454,6 +455,7 @@ public sealed class DashboardViewModel : ObservableObject
             foreach (var name in sensors.Temperatures) yield return Item(WidgetKind.Temperature, $"{name} temperature", name);
             foreach (var name in sensors.Fans) yield return Item(WidgetKind.Fan, $"{name} speed", name);
             foreach (var name in sensors.Networks ?? []) yield return Item(WidgetKind.Network, $"{name} traffic", name);
+            if (sensors.HasDisks) yield return Item(WidgetKind.Disks, "Disks");
             yield return Item(WidgetKind.Wake, "Wake up button");
             foreach (var action in device.PowerActions) yield return Item(WidgetKind.Power, $"{Words.Button(action)} button", action: action);
         }
@@ -563,6 +565,7 @@ public sealed class DashboardViewModel : ObservableObject
             {
                 WidgetKind.UpsState => new UpsStateWidget(settings, ups, this),
                 WidgetKind.UpsBattery => new UpsBatteryWidget(settings, ups, this),
+                WidgetKind.UpsGrid => new UpsGridWidget(settings, ups, this),
                 _ => new UpsLoadWidget(settings, ups, this),
             };
         }
@@ -578,6 +581,7 @@ public sealed class DashboardViewModel : ObservableObject
             WidgetKind.Temperature => new MeterWidget(settings, device, device.Temperature(settings.Name!), this),
             WidgetKind.Fan => new MeterWidget(settings, device, device.Fan(settings.Name!), this),
             WidgetKind.Network => new MeterWidget(settings, device, device.Network(settings.Name!), this),
+            WidgetKind.Disks => new MeterWidget(settings, device, device.Disks, this),
             WidgetKind.Wake => new CommandWidget(settings, device, "Wake up", device.WakeCommand, this),
             _ => new CommandWidget(settings, device, Words.Button(settings.Action!.Value), device.Button(settings.Action!.Value).Command, this),
         };

@@ -54,6 +54,24 @@ public sealed record FanSpeed(string Name, int Rpm);
 /// <param name="Name">As the device names it, e.g. "Ethernet" or "eth0".</param>
 public sealed record NetworkTraffic(string Name, double ReceivedBytesPerSecond, double SentBytesPerSecond);
 
+/// <summary>What a disk's own health check (SMART) says of it, as the device sums it up.</summary>
+/// <param name="Name">Its bay, e.g. "Disk 2".</param>
+/// <param name="Smart">The device's word for it, e.g. "GOOD", "Warning", "Abnormal".</param>
+/// <param name="Good">The check found nothing wrong.</param>
+public sealed record DiskHealth(string Name, string Smart, bool Good);
+
+/// <summary>
+/// A RAID array a volume is on: how many disks it should have, how many it is without, and what it is doing.
+/// </summary>
+/// <param name="Name">As the device names it, e.g. "md1".</param>
+/// <param name="Volume">The volume on it, as <see cref="VolumeUsage.Name"/> has it, e.g. "Volume 1".</param>
+/// <param name="Level">E.g. "raid1", "raid5".</param>
+/// <param name="Disks">How many disks it should have.</param>
+/// <param name="Missing">How many of them it is without: more than none, and it is degraded.</param>
+/// <param name="Action">"idle"; or "recover" (rebuilding onto a disk), "resync", "check", "repair", "reshape".</param>
+/// <param name="Progress">How far the action has got (0–100); null while idle, or not told.</param>
+public sealed record RaidArray(string Name, string Volume, string Level, int Disks, int Missing, string Action, double? Progress);
+
 /// <summary>A device's state as its agent reads it. A value the device doesn't report is null, or the list is empty.</summary>
 public sealed record Vitals
 {
@@ -77,4 +95,10 @@ public sealed record Vitals
 
     /// <summary>The device's physical network cards that are up; agents before 0.2 report none.</summary>
     public IReadOnlyList<NetworkTraffic> Networks { get; init; } = [];
+
+    /// <summary>Its disks' health checks (a QNAP NAS's); agents before 0.4 report none.</summary>
+    public IReadOnlyList<DiskHealth> Disks { get; init; } = [];
+
+    /// <summary>The RAID arrays its volumes are on (a Linux device's); agents before 0.4 report none.</summary>
+    public IReadOnlyList<RaidArray> Arrays { get; init; } = [];
 }

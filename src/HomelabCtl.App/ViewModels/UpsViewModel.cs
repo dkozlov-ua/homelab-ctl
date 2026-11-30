@@ -26,8 +26,40 @@ public sealed class UpsViewModel(string key, string title) : ObservableObject
     /// <summary>"About 6 h 10 m left" on battery; "Charging 40 W" on the grid; else empty.</summary>
     public string LoadDetail { get; private set => Set(ref field, value); } = "";
 
+    /// <summary>The grid's voltage, "231 V" (what it draws, "160 W", if the UPS doesn't tell the voltage); "Off" on battery; "—" without a reading.</summary>
+    public string GridText { get; private set => Set(ref field, value); } = "—";
+
+    /// <summary>Good on the grid; a warning off it, or with the voltage more than 10 % off what it should be.</summary>
+    public Tone GridTone { get; private set => Set(ref field, value); }
+
+    /// <summary>"Drawing 160 W", "Low voltage · drawing 160 W"; "On battery" off the grid; else empty.</summary>
+    public string GridDetail { get; private set => Set(ref field, value); } = "";
+
     /// <summary>"Read through DESKTOP-ABC at 12:40"; or why it isn't read.</summary>
     public string Source { get; private set => Set(ref field, value); } = "The UPS Tools mesh hasn't mentioned it yet";
+
+    /// <summary>
+    /// The grid as the UPS sees it: off (on battery); its voltage, low or high when more than 10 % off 230 V (or
+    /// 120 V, where the grid is that), and what is drawn from it; or, from a UPS that doesn't tell the voltage, only
+    /// what is drawn.
+    /// </summary>
+    private static (string Text, Tone Tone, string Detail) Grid(UpsStatus? status)
+    {
+        if (status?.GridPresent == false) return ("Off", Tone.Warning, "On battery");
+        if (status?.AcInputVoltage is { } volts and > 0)
+        {
+            var nominal = volts >= 160 ? 230 : 120;
+            var off = volts < nominal * 0.9 ? "Low voltage" : volts > nominal * 1.1 ? "High voltage" : null;
+            var detail = (off, status.AcInputW) switch
+            {
+                (null, { } watts) => $"Drawing {UpsFormat.Watts(watts)}",
+                ({ } word, { } watts) => $"{word} · drawing {UpsFormat.Watts(watts)}",
+                _ => off ?? "",
+            };
+            return ($"{volts:0} V", off is null ? Tone.Good : Tone.Warning, detail);
+        }
+        return status?.AcInputW is { } drawn ? (UpsFormat.Watts(drawn), Tone.Good, "Drawn from the grid") : ("—", Tone.Neutral, "");
+    }
 
     /// <summary>The mesh doesn't mention it (any more): its widget keeps the title it was added with.</summary>
     public void NotHeard()
@@ -65,6 +97,8 @@ public sealed class UpsViewModel(string key, string title) : ObservableObject
         LoadDetail = status?.GridPresent == false && status.EstimatedRuntime is { } runtime && (status.RuntimeLoadW ?? 0) >= IdleW
             ? $"About {UpsFormat.Duration(runtime)} left"
             : status?.GridPresent == true && status.BatteryFlowW is > IdleW and var charging ? $"Charging {UpsFormat.Watts(charging)}" : "";
+
+        (GridText, GridTone, GridDetail) = Grid(status);
 
         var at = reading.ReadAt is { } read ? $" at {read.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}" : "";
         Source = reading.Error is { } error

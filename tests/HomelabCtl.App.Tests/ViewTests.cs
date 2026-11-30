@@ -197,9 +197,10 @@ public sealed class DashboardViewTests
         dashboard.IsEditing = true;
         Render();
 
-        // Pressed elsewhere on a widget than its handle, and moved before let go (a finger's scroll): neither picked nor moved.
+        // Pressed elsewhere on a widget than its handle, and moved before let go (a finger's scroll, here sideways first,
+        // whichever column the widget it ends on is in): neither picked nor moved.
         var shutdown = nas.Widgets.Single(w => w is CommandWidget { Button: "Shut down" });
-        Drag(Center(Card(shutdown)), Center(Card(shutdown)) + new Point(0, 5), Center(Card(nas.Widgets[2])));
+        Drag(Center(Card(shutdown)), Center(Card(shutdown)) + new Point(DashboardView.TapSlop + 1, 5), Center(Card(nas.Widgets[2])));
         Assert.Null(dashboard.Selected);
         Assert.Equal(nas.Widgets.Count - 2, nas.Widgets.IndexOf(shutdown));
 

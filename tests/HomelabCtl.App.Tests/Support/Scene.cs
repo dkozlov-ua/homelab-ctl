@@ -202,8 +202,9 @@ public sealed class Scene : IAsyncDisposable
                 [new AnnouncedUps(SharingHub.KeyOf(DeskUps), title, DeskUps, role)], Bye: bye)
             .Seal(SharingCode.DiscoveryKey(UpsCode), SharingCode.Fingerprint(UpsCode), DateTimeOffset.UtcNow), IPAddress.Loopback);
 
-    public static UpsStatus Status(bool grid = true, int battery = 87, double load = 120, double input = 0) => new()
+    public static UpsStatus Status(bool grid = true, int battery = 87, double load = 120, double input = 0, double? volts = null) => new()
     {
+        AcInputVoltage = volts,
         Timestamp = DateTimeOffset.Now,
         GridPresent = grid,
         BatteryPercent = battery,

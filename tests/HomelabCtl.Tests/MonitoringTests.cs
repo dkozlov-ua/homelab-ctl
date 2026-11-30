@@ -676,6 +676,39 @@ public sealed class HomelabTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Disks_get_their_widget_once_the_agent_tells_how_they_are()
+    {
+        // Read by an agent of before 0.4: no disks. Then by one of 0.4: one Disks widget joins the other stats, once.
+        var device = _homelab.AddDevice(new(Sample.Info(), IPAddress.Loopback, 1, default));
+        var old = new Vitals { Timestamp = DateTimeOffset.Now, Volumes = [new VolumeUsage("Volume 1", 1, 1)], Networks = [new NetworkTraffic("eth0", 0, 0)] };
+        _homelab.NoteSensors(device.Id, old);
+        Assert.Empty(_homelab.Device(device.Id)!.Sensors!.Disks!);
+
+        var updated = old with
+        {
+            Disks = [new DiskHealth("Disk 1", "GOOD", true), new DiskHealth("Disk 2", "GOOD", true)],
+            Arrays = [new RaidArray("md1", "Volume 1", "raid1", 2, 0, "idle", null)],
+        };
+        _homelab.NoteSensors(device.Id, updated);
+        var group = _homelab.Settings.Widgets[0].Widgets!;
+        Assert.Equal([WidgetKind.Volume, WidgetKind.Network, WidgetKind.Disks, WidgetKind.Wake], group.Skip(3).Take(4).Select(w => w.Kind));
+        Assert.Equal(["Disk 1", "Disk 2", "md1"], _homelab.Device(device.Id)!.Sensors!.Disks);
+
+        // Removed, it doesn't come back as the disks change.
+        _homelab.RemoveWidget(group.Single(w => w.Kind == WidgetKind.Disks).Id);
+        _homelab.NoteSensors(device.Id, updated with { Disks = [updated.Disks[0]] });
+        Assert.DoesNotContain(_homelab.Settings.Widgets[0].Widgets!, w => w.Kind == WidgetKind.Disks);
+        Assert.Equal(["Disk 1", "md1"], _homelab.Device(device.Id)!.Sensors!.Disks);
+
+        // A device read the first time with them gets it with its other stats.
+        var nas = _homelab.AddDevice(new(Sample.Info("nas2", "NAS2", DeviceKind.Nas), IPAddress.Loopback, 1, default));
+        _homelab.NoteSensors(nas.Id, updated);
+        Assert.Equal([WidgetKind.Volume, WidgetKind.Network, WidgetKind.Disks, WidgetKind.Wake],
+            _homelab.Settings.Widgets[1].Widgets!.Skip(3).Take(4).Select(w => w.Kind));
+        Assert.False(new SensorNames([], [], []).HasDisks);
+    }
+
+    [Fact]
     public void Codes_and_the_period_are_kept_in_bounds()
     {
         _homelab.SetUpsSharingCode("abcd efgh jkmn pqrs");
@@ -886,5 +919,8 @@ public sealed class SettingsStoreTests
         Assert.True(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], []))); // none, as before 0.2
         Assert.False(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], ["eth0"])));
         Assert.True((names with { Networks = ["eth0"] }).Matches(new SensorNames(["A", "B"], ["T"], ["F"], ["eth0"])));
+        Assert.True(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], Disks: []))); // none, as before 0.4
+        Assert.False(names.Matches(new SensorNames(["A", "B"], ["T"], ["F"], Disks: ["Disk 1"])));
+        Assert.True((names with { Disks = ["Disk 1"] }).Matches(new SensorNames(["A", "B"], ["T"], ["F"], Disks: ["Disk 1"])));
     }
 }

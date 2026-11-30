@@ -12,13 +12,16 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
   columns and 1–3 rows.
   - **A device's**: its *state* (on or off, OS and uptime; off: when it was last seen), *CPU*, *Memory*, each
     *volume* (amber past 80 %, red past 90 %), each *temperature* and each *fan* it reports, each *network card*
-    (what it receives and sends, in bits per second: "↓ 312 Mbit/s", "↑ 4.1 Mbit/s"); and its buttons, one
+    (what it receives and sends, in bits per second: "↓ 312 Mbit/s", "↑ 4.1 Mbit/s"), its *disks* (a NAS:
+    *Healthy*; *Degraded* when a RAID volume is without a disk, *Unhealthy* when a disk's SMART check finds
+    something, *Rebuilding* with how far it has got, each with the volume or disk it is about); and its buttons, one
     widget each: *Wake up*, *Shut down*, *Restart*, *Sleep*, *Hibernate*, as the device can (a NAS: shut down and
     restart). Each asks first; on a PC, *Close apps even with unsaved work* keeps an app nobody is there to answer
     from holding the shutdown up. The widgets follow what happens: *Waking up…* until the agent answers (up to 5
     minutes), *Shutting down…* until it stops, *Restarting…* until it is back.
   - **A UPS's** (of the UPS Tools mesh): its *state* (on grid or on battery, and the PC it is read through), its
-    *battery*, its *load* and the time left on battery.
+    *battery*, its *load* and the time left on battery, and its *grid*: the voltage coming in (amber more than 10 %
+    off 230 V or 120 V) and the power drawn, or *Off* on battery.
   - **Spacers**: empty widgets, to line the others up.
   - **Edit** adds a widget (whose: a device, a UPS or a spacer; which; into which group) or a group, each in a
     dialog; what is added is shown, picked. A tap picks a widget (another tap, or its bar's ✕, lets go of it): a small
@@ -36,8 +39,9 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
   to install apps). On the Devices tab, **Update agent** has a device's agent do the same for itself (see
   [Updating the agents](#updating-the-agents)). Nothing is checked unless you ask.
 - **Devices**: the agents heard on the network show up on their own (**Add** registers one, with a group of its
-  widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures, fans and network cards join
-  them once it has been read, and its network cards also once its agent is updated to one that reports them); rename
+  widgets on the dashboard: its state, CPU, memory and buttons; its volumes, temperatures, fans, network cards and
+  disks join them once it has been read, and its network cards and disks also once its agent is updated to one that
+  reports them); rename
   or forget a registered device. A device keeps its MAC address and last address while it is off, for Wake-on-LAN,
   and shows its agent's version. Agents that have another homelab code are named, so that their code can be fixed.
 - **UPS Tools**: with the sharing code of your UPS Tools PCs, the app reads their UPSes as they share them with each
@@ -54,8 +58,8 @@ traffic), turns it off, restarts it, puts it to sleep, or wakes it up with Wake-
 | Device | Status | Controls | Agent |
 |---|---|---|---|
 | Windows 10/11 PC | CPU, memory, uptime, fixed drives, network traffic | Shut down, restart, sleep, hibernate (as the PC can), Wake-on-LAN | A Windows service (its own setup) |
-| QNAP NAS with QTS on ARM64 (TS-x33: TS-133, TS-233, TS-433) | CPU, memory, uptime, data volumes, CPU/GPU, system and disk temperatures, fans, network traffic | Shut down, restart, Wake-on-LAN | Started by QTS's autorun.sh (see [QNAP NAS](#qnap-nas)) |
-| Other Linux | CPU, memory, uptime, filesystems on disks, thermal zones, network traffic | Shut down, restart, Wake-on-LAN | Runs as root; no setup yet (see [Development](#development)) |
+| QNAP NAS with QTS on ARM64 (TS-x33: TS-133, TS-233, TS-433) | CPU, memory, uptime, data volumes, CPU/GPU, system and disk temperatures, fans, network traffic, disks' SMART and RAID state | Shut down, restart, Wake-on-LAN | Started by QTS's autorun.sh (see [QNAP NAS](#qnap-nas)) |
+| Other Linux | CPU, memory, uptime, filesystems on disks, thermal zones, network traffic, RAID (md) state | Shut down, restart, Wake-on-LAN | Runs as root; no setup yet (see [Development](#development)) |
 
 Windows has no API for temperatures or fans without a kernel driver, so the agent doesn't report them there. Network
 traffic is that of the physical cards that are up: not loopback, VPN tunnels, bridges, bonds, or virtual adapters

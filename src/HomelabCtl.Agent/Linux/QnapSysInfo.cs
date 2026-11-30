@@ -5,8 +5,9 @@ using HomelabCtl.Protocol;
 namespace HomelabCtl.Agent.Linux;
 
 /// <summary>
-/// What QTS's own <c>/sbin/getsysinfo</c> tells as root beyond /sys: the system's temperature, each disk's, and the
-/// fans. It answers "0 C/32 F" or "0 RPM" for what isn't there, which is left out.
+/// What QTS's own <c>/sbin/getsysinfo</c> tells as root beyond /sys: the system's temperature, each disk's, the
+/// fans, and each disk's SMART summary. It answers "0 C/32 F", "0 RPM" or "--" for what isn't there (an empty
+/// bay, or without root), which is left out.
 /// </summary>
 public sealed partial class QnapSysInfo(ICommandRunner runner, string tool = QnapSysInfo.Tool)
 {
@@ -15,24 +16,31 @@ public sealed partial class QnapSysInfo(ICommandRunner runner, string tool = Qna
     /// <summary>Whether this is a QNAP NAS.</summary>
     public static bool IsQnap(string root = "/") => File.Exists(Path.Combine(root, "sbin", "getsysinfo"));
 
-    public async Task<(IReadOnlyList<Temperature> Temperatures, IReadOnlyList<FanSpeed> Fans)> ReadAsync(CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<Temperature> Temperatures, IReadOnlyList<FanSpeed> Fans, IReadOnlyList<DiskHealth> Disks)> ReadAsync(
+        CancellationToken cancellationToken)
     {
         var temperatures = new List<Temperature>();
         var fans = new List<FanSpeed>();
+        var health = new List<DiskHealth>();
 
         if (Celsius(await AskAsync(["systmp"], cancellationToken)) is { } system) temperatures.Add(new Temperature("System", system));
 
         var disks = Count(await AskAsync(["hdnum"], cancellationToken));
         for (var disk = 1; disk <= disks; disk++)
-            if (Celsius(await AskAsync(["hdtmp", disk.ToString(CultureInfo.InvariantCulture)], cancellationToken)) is { } celsius)
+        {
+            var number = disk.ToString(CultureInfo.InvariantCulture);
+            if (Celsius(await AskAsync(["hdtmp", number], cancellationToken)) is { } celsius)
                 temperatures.Add(new Temperature($"Disk {disk}", celsius));
+            if (Smart(await AskAsync(["hdsmart", number], cancellationToken)) is { } smart)
+                health.Add(new DiskHealth($"Disk {disk}", smart, IsGood(smart)));
+        }
 
         var fanCount = Count(await AskAsync(["sysfannum"], cancellationToken));
         for (var fan = 1; fan <= fanCount; fan++)
             if (Rpm(await AskAsync(["sysfan", fan.ToString(CultureInfo.InvariantCulture)], cancellationToken)) is { } rpm)
                 fans.Add(new FanSpeed(fanCount == 1 ? "Fan" : $"Fan {fan}", rpm));
 
-        return (temperatures, fans);
+        return (temperatures, fans, health);
     }
 
     private async Task<string> AskAsync(string[] arguments, CancellationToken cancellationToken)
@@ -60,6 +68,16 @@ public sealed partial class QnapSysInfo(ICommandRunner runner, string tool = Qna
         var value = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
         return value > 0 ? value : null;
     }
+
+    /// <summary>"GOOD" → "GOOD"; "--" (an empty bay, or not root) or nothing → null.</summary>
+    internal static string? Smart(string output)
+    {
+        var text = output.Trim();
+        return text.Length == 0 || text.Trim('-').Length == 0 ? null : text;
+    }
+
+    /// <summary>QTS says "GOOD" of a disk whose check found nothing wrong (its UI: "Good" or "Normal").</summary>
+    internal static bool IsGood(string smart) => smart.Equals("GOOD", StringComparison.OrdinalIgnoreCase) || smart.Equals("Normal", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"4" → 4, capped at 32; anything else → 0.</summary>
     internal static int Count(string output) =>

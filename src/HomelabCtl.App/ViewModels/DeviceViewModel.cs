@@ -7,7 +7,7 @@ namespace HomelabCtl.App.ViewModels;
 
 /// <summary>
 /// One of a device's values, as its widget shows it: CPU, memory, a volume (with a bar), a temperature, a fan, a
-/// network card's traffic; or, while it isn't reported, why not.
+/// network card's traffic, its disks' health; or, while it isn't reported, why not.
 /// </summary>
 public sealed class MeterViewModel(string name, bool hasBar, bool isRate = false) : ObservableObject
 {
@@ -103,6 +103,9 @@ public sealed class DeviceViewModel : ObservableObject
     public MeterViewModel Cpu { get; } = new("CPU", hasBar: true);
     public MeterViewModel Memory { get; } = new("Memory", hasBar: true);
 
+    /// <summary>Its disks' health and its RAID arrays': "Healthy", "Rebuilding", "Degraded", "Unhealthy".</summary>
+    public MeterViewModel Disks { get; } = new("Disks", hasBar: false);
+
     private readonly Dictionary<string, MeterViewModel> _volumes = [];
     private readonly Dictionary<string, MeterViewModel> _temperatures = [];
     private readonly Dictionary<string, MeterViewModel> _fans = [];
@@ -190,7 +193,7 @@ public sealed class DeviceViewModel : ObservableObject
             ? string.Join(" · ", new[] { Os, $"up {Words.Duration(vitals.Uptime)}" }.Where(s => s.Length > 0))
             : snapshot.LastSeen is { } seen ? $"Last seen {seen.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}" : "Not seen yet";
 
-        foreach (var meter in new[] { Cpu, Memory }.Concat(_volumes.Values).Concat(_temperatures.Values).Concat(_fans.Values).Concat(_networks.Values))
+        foreach (var meter in new[] { Cpu, Memory, Disks }.Concat(_volumes.Values).Concat(_temperatures.Values).Concat(_fans.Values).Concat(_networks.Values))
             Read(meter);
         RefreshCommands();
     }
@@ -217,8 +220,43 @@ public sealed class DeviceViewModel : ObservableObject
             meter.Report($"{fan.Rpm} RPM");
         else if (Its(_networks, meter) && vitals.Networks.FirstOrDefault(n => n.Name == meter.Name) is { } network)
             meter.ReportRates(Words.BitRateParts(network.ReceivedBytesPerSecond), Words.BitRateParts(network.SentBytesPerSecond));
+        else if (meter == Disks && (vitals.Disks.Count > 0 || vitals.Arrays.Count > 0))
+        {
+            var (value, detail, tone) = DiskHealthOf(vitals.Disks, vitals.Arrays);
+            meter.Report(value, detail, 0, tone);
+        }
         else
             meter.NotReported("Not reported");
+    }
+
+    /// <summary>
+    /// How the disks are, the worst first: an array without a disk it should have and not rebuilding ("Degraded"), a
+    /// disk whose check found something ("Unhealthy"), an array rebuilding onto a new disk, or syncing (after an
+    /// unclean stop, say); else "Healthy" (a check of an array going on, too). The detail says where, each of them.
+    /// </summary>
+    internal static (string Value, string Detail, Tone Tone) DiskHealthOf(IReadOnlyList<DiskHealth> disks, IReadOnlyList<RaidArray> arrays)
+    {
+        static string Percent(RaidArray a) => a.Progress is { } p ? $" {p:0} %" : "";
+        var degraded = arrays.Where(a => a.Missing > 0 && a.Action != "recover").ToList();
+        var failing = disks.Where(d => !d.Good).ToList();
+        var rebuilding = arrays.Where(a => a.Missing > 0 && a.Action == "recover").ToList();
+        var syncing = arrays.Where(a => a.Missing == 0 && a.Action is not ("idle" or "check")).ToList();
+        var checking = arrays.Where(a => a.Missing == 0 && a.Action == "check").ToList();
+
+        var problems = degraded.Select(a => $"{a.Volume}: {a.Disks - a.Missing} of {a.Disks} disks")
+            .Concat(failing.Select(d => $"{d.Name}: SMART {d.Smart}"))
+            .Concat(rebuilding.Select(a => $"{a.Volume}: rebuilding{Percent(a)}"))
+            .Concat(syncing.Select(a => $"{a.Volume}: syncing{Percent(a)}"))
+            .Concat(checking.Select(a => $"{a.Volume}: checking{Percent(a)}"));
+        var detail = string.Join(" · ", problems);
+
+        if (degraded.Count > 0) return ("Degraded", detail, Tone.Bad);
+        if (failing.Count > 0) return ("Unhealthy", detail, Tone.Bad);
+        if (rebuilding.Count > 0) return ("Rebuilding", detail, Tone.Warning);
+        if (syncing.Count > 0) return ("Syncing", detail, Tone.Warning);
+        if (detail.Length == 0)
+            detail = disks.Count == 0 ? "RAID in sync" : disks.Count == 1 ? "1 disk, SMART good" : $"{disks.Count} disks, SMART good";
+        return ("Healthy", detail, Tone.Good);
     }
 
     private static bool Its(Dictionary<string, MeterViewModel> meters, MeterViewModel meter) => meters.GetValueOrDefault(meter.Name) == meter;

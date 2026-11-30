@@ -77,7 +77,7 @@ public sealed class DeviceStateWidget(WidgetSettings settings, DeviceViewModel d
     public override string Label => $"{Device.Name} · State";
 }
 
-/// <summary>A device's value: CPU, memory, a volume, a temperature, a fan, a network card.</summary>
+/// <summary>A device's value: CPU, memory, a volume, a temperature, a fan, a network card, its disks' health.</summary>
 public sealed class MeterWidget(WidgetSettings settings, DeviceViewModel device, MeterViewModel meter, DashboardViewModel dashboard)
     : WidgetViewModel(settings, dashboard)
 {
@@ -148,6 +148,15 @@ public sealed class UpsLoadWidget(WidgetSettings settings, UpsViewModel ups, Das
     public override string Title => "Load";
     public override string Subtitle => Ups.Title;
     public override string Label => $"{Ups.Title} · Load";
+}
+
+/// <summary>A UPS's input: the grid's voltage, and what it draws from it.</summary>
+public sealed class UpsGridWidget(WidgetSettings settings, UpsViewModel ups, DashboardViewModel dashboard) : WidgetViewModel(settings, dashboard)
+{
+    public UpsViewModel Ups { get; } = ups;
+    public override string Title => "Grid";
+    public override string Subtitle => Ups.Title;
+    public override string Label => $"{Ups.Title} · Grid";
 }
 
 /// <summary>Nothing: a gap, to line the others up. Seen only while editing.</summary>

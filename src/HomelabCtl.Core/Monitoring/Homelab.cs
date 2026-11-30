@@ -232,9 +232,9 @@ public sealed class Homelab : IAsyncDisposable
 
     /// <summary>
     /// What a device reported (its vitals, read on the thread that changes the settings): the names of its volumes,
-    /// temperatures, fans and network cards are kept, to add widgets for while it is off. The first time, it gets a
-    /// widget for each, after its other stats; so do its network cards the first time it reports them (its agent was
-    /// updated to one that does).
+    /// temperatures, fans, network cards and disks are kept, to add widgets for while it is off. The first time, it
+    /// gets a widget for each, after its other stats; so do its network cards, and its disks, the first time it
+    /// reports them (its agent was updated to one that does).
     /// </summary>
     public void NoteSensors(string deviceId, Vitals vitals)
     {
@@ -243,9 +243,13 @@ public sealed class Homelab : IAsyncDisposable
             if (Device(deviceId) is not { } device) return;
             var names = SensorNames.Of(vitals);
             if (names.Matches(device.Sensors)) return;
-            var added = device.Sensors is null ? Dashboard.SensorWidgets(deviceId, names, NewId)
-                : device.Sensors.HasNetworks ? [] : Dashboard.NetworkWidgets(deviceId, names, NewId);
-            var widgets = Dashboard.InsertAfter(Settings.Widgets, w => w.Target == deviceId && w.Kind is >= WidgetKind.State and <= WidgetKind.Network,
+            var added = device.Sensors is not { } known ? Dashboard.SensorWidgets(deviceId, names, NewId)
+                :
+                [
+                    .. known.HasNetworks ? [] : Dashboard.NetworkWidgets(deviceId, names, NewId),
+                    .. known.HasDisks ? [] : Dashboard.DiskWidgets(deviceId, names, NewId),
+                ];
+            var widgets = Dashboard.InsertAfter(Settings.Widgets, w => w.Target == deviceId && w.Kind is >= WidgetKind.State and <= WidgetKind.Disks,
                 added);
             Save(Settings with { Devices = [.. Settings.Devices.Select(d => d.Id == deviceId ? d with { Sensors = names } : d)], Widgets = widgets });
         }

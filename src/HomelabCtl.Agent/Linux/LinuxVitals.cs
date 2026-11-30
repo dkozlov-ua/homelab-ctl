@@ -25,12 +25,15 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
         var (total, available) = ParseMemory(File.ReadAllText(At("/proc/meminfo")));
         var temperatures = ReadThermalZones().ToList();
         var fans = new List<FanSpeed>();
+        var disks = new List<DiskHealth>();
         if (qnap is not null)
         {
             var extra = await qnap.ReadAsync(cancellationToken);
             temperatures.AddRange(extra.Temperatures.Where(t => temperatures.All(z => z.Name != t.Name)));
             fans.AddRange(extra.Fans);
+            disks.AddRange(extra.Disks);
         }
+        var (volumes, arrays) = ReadVolumes();
         return new Vitals
         {
             Timestamp = _time.GetLocalNow(),
@@ -38,10 +41,12 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
             CpuPercent = await cpu,
             MemoryTotalBytes = total,
             MemoryUsedBytes = total is { } t && available is { } a ? t - a : null,
-            Volumes = ReadVolumes(),
+            Volumes = volumes,
             Temperatures = temperatures,
             Fans = fans,
             Networks = await traffic,
+            Disks = disks,
+            Arrays = arrays,
         };
     }
 
@@ -131,18 +136,86 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
 
     /// <summary>
     /// The volumes worth showing: on a QNAP NAS its data volumes (/share/CE_CACHEDEV1_DATA → "Volume 1"); elsewhere every
-    /// filesystem on a real disk (/proc/mounts' /dev/… other than loop and ram devices), each device once.
+    /// filesystem on a real disk (/proc/mounts' /dev/… other than loop and ram devices), each device once. With them,
+    /// the RAID arrays they are on (none for a volume whose size can't be read).
     /// </summary>
-    private IReadOnlyList<VolumeUsage> ReadVolumes()
+    private (IReadOnlyList<VolumeUsage> Volumes, IReadOnlyList<RaidArray> Arrays) ReadVolumes()
     {
         var volumes = new List<VolumeUsage>();
-        foreach (var (name, mountPoint) in ParseMounts(File.ReadAllText(At("/proc/mounts"))))
+        var arrays = new List<RaidArray>();
+        foreach (var (name, mountPoint, device) in ParseMounts(File.ReadAllText(At("/proc/mounts"))))
             if (_volumeSize(mountPoint) is { } size)
+            {
                 volumes.Add(new VolumeUsage(name, size.Total, size.Free));
-        return volumes;
+                arrays.AddRange(ReadArrays(name, device));
+            }
+        return (volumes, arrays);
     }
 
-    internal static IReadOnlyList<(string Name, string MountPoint)> ParseMounts(string mounts)
+    /// <summary>
+    /// The md arrays under a volume's device: its /sys/class/block entry (a /dev/mapper/ name is a dm-N whose dm/name
+    /// it is), followed down through what each is made of (its slaves) to the arrays, not into them. On a QNAP NAS
+    /// that leaves out the arrays of its own system, which always look degraded (built for more disks than it has).
+    /// </summary>
+    private IEnumerable<RaidArray> ReadArrays(string volume, string device)
+    {
+        var blocks = At("/sys/class/block");
+        if (BlockName(blocks, device) is not { } start) yield break;
+        var seen = new HashSet<string>();
+        var next = new Queue<string>([start]);
+        while (next.TryDequeue(out var name))
+        {
+            if (!seen.Add(name)) continue;
+            var block = Path.Combine(blocks, name);
+            if (Directory.Exists(Path.Combine(block, "md")))
+            {
+                if (ReadArray(name, volume, Path.Combine(block, "md")) is { } array) yield return array;
+                continue;
+            }
+            var slaves = Path.Combine(block, "slaves");
+            if (Directory.Exists(slaves))
+                foreach (var slave in Directory.GetFileSystemEntries(slaves).Select(Path.GetFileName).Order(StringComparer.Ordinal))
+                    next.Enqueue(slave!);
+        }
+    }
+
+    /// <summary>"/dev/md1" → "md1"; "/dev/mapper/ce_cachedev1" → the dm-N named so; null for what /sys doesn't have.</summary>
+    private static string? BlockName(string blocks, string device)
+    {
+        const string mapper = "/dev/mapper/";
+        if (device.StartsWith(mapper, StringComparison.Ordinal))
+            return Directory.Exists(blocks)
+                ? Directory.GetDirectories(blocks, "dm-*").Select(Path.GetFileName)
+                    .FirstOrDefault(dm => Read(Path.Combine(blocks, dm!, "dm", "name")) == device[mapper.Length..])
+                : null;
+        var name = device.StartsWith("/dev/", StringComparison.Ordinal) ? device["/dev/".Length..] : "";
+        return name.Length > 0 && !name.Contains('/') && Directory.Exists(Path.Combine(blocks, name)) ? name : null;
+    }
+
+    /// <summary>
+    /// An array as /sys/class/block/mdN/md tells it: its level, its disks (raid_disks), how many it is without
+    /// (degraded), and what it is doing (sync_action) and how far (sync_completed: "done / total" sectors, or "none").
+    /// </summary>
+    private static RaidArray? ReadArray(string name, string volume, string md)
+    {
+        int? Number(string file) => int.TryParse(Read(Path.Combine(md, file)), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        if (Read(Path.Combine(md, "level")) is not { Length: > 0 } level || Number("raid_disks") is not { } disks) return null;
+        var action = Read(Path.Combine(md, "sync_action")) is { Length: > 0 } doing ? doing : "idle";
+        return new RaidArray(name, volume, level, disks, Number("degraded") ?? 0, action,
+            action == "idle" ? null : Progress(Read(Path.Combine(md, "sync_completed")) ?? ""));
+    }
+
+    /// <summary>"512 / 2048" → 25; "none", or anything else → null.</summary>
+    internal static double? Progress(string completed)
+    {
+        var parts = completed.Split('/', StringSplitOptions.TrimEntries);
+        return parts.Length == 2 && ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var done)
+            && ulong.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var total) && total > 0
+            ? Math.Round(100.0 * done / total, 1)
+            : null;
+    }
+
+    internal static IReadOnlyList<(string Name, string MountPoint, string Device)> ParseMounts(string mounts)
     {
         var entries = mounts.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.Split(' '))
@@ -153,7 +226,7 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
         var qnap = entries.Where(e => QnapVolume().IsMatch(e.MountPoint)).ToList();
         if (qnap.Count > 0)
             return [.. qnap.DistinctBy(e => e.MountPoint)
-                .Select(e => ($"Volume {QnapVolume().Match(e.MountPoint).Groups[1].Value}", e.MountPoint))
+                .Select(e => ($"Volume {QnapVolume().Match(e.MountPoint).Groups[1].Value}", e.MountPoint, e.Device))
                 .OrderBy(v => v.Item1, StringComparer.Ordinal)];
 
         string[] skipped = ["squashfs", "tmpfs", "devtmpfs", "overlay", "iso9660"];
@@ -162,7 +235,7 @@ public sealed partial class LinuxVitals(string root = "/", Func<string, (long To
                 && !e.Device.StartsWith("/dev/ram", StringComparison.Ordinal) && !skipped.Contains(e.Type)
                 && !e.MountPoint.StartsWith("/boot", StringComparison.Ordinal))
             .DistinctBy(e => e.Device)
-            .Select(e => (e.MountPoint, e.MountPoint))];
+            .Select(e => (e.MountPoint, e.MountPoint, e.Device))];
     }
 
     [GeneratedRegex(@"^/share/(?:CE_)?CACHEDEV(\d+)_DATA$")]

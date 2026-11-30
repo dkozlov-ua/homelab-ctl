@@ -37,6 +37,9 @@ public enum WidgetKind
     /// <summary>A network card of a device (<see cref="WidgetSettings.Name"/>): how fast it receives and sends.</summary>
     Network,
 
+    /// <summary>A device's disks: their health checks (SMART), and the RAID arrays its volumes are on.</summary>
+    Disks,
+
     /// <summary>A device's Wake up button.</summary>
     Wake,
 
@@ -51,6 +54,9 @@ public enum WidgetKind
 
     /// <summary>A UPS's load, and the time left on battery.</summary>
     UpsLoad,
+
+    /// <summary>A UPS's input: the grid's voltage, and the power it draws from it.</summary>
+    UpsGrid,
 }
 
 /// <summary>A widget on the dashboard, or a group of them.</summary>
@@ -119,9 +125,12 @@ public sealed record WidgetSettings(string Id, WidgetKind Kind, string? Target =
 /// </summary>
 public static class Dashboard
 {
-    /// <summary>A new widget's size: a device's state and a UPS's state say more than the others.</summary>
+    /// <summary>
+    /// A new widget's size: a device's state, its disks and a UPS's state say more than the others (in words, not a
+    /// number: "Rebuilding", "Volume 1: rebuilding 42 %"), and get two columns.
+    /// </summary>
     public static WidgetSettings Sized(WidgetSettings widget) =>
-        widget with { Width = widget.Kind is WidgetKind.State or WidgetKind.UpsState ? 2 : 1, Height = 1 };
+        widget with { Width = widget.Kind is WidgetKind.State or WidgetKind.Disks or WidgetKind.UpsState ? 2 : 1, Height = 1 };
 
     /// <summary>A device's widgets when it is registered: its state, CPU, memory and buttons (its volumes, temperatures and fans follow once read).</summary>
     public static IReadOnlyList<WidgetSettings> DeviceWidgets(DeviceSettings device, Func<string> newId) =>
@@ -138,14 +147,19 @@ public static class Dashboard
         .. device.PowerActions.Select(action => Sized(new WidgetSettings(newId(), WidgetKind.Power, device.Id) { Action = action })),
     ];
 
-    /// <summary>A device's widgets for the volumes, temperatures, fans and network cards it reports.</summary>
+    /// <summary>A device's widgets for the volumes, temperatures, fans, network cards and disks it reports.</summary>
     public static IReadOnlyList<WidgetSettings> SensorWidgets(string deviceId, SensorNames names, Func<string> newId) =>
     [
         .. names.Volumes.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Volume, deviceId) { Name = name })),
         .. names.Temperatures.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Temperature, deviceId) { Name = name })),
         .. names.Fans.Select(name => Sized(new WidgetSettings(newId(), WidgetKind.Fan, deviceId) { Name = name })),
         .. NetworkWidgets(deviceId, names, newId),
+        .. DiskWidgets(deviceId, names, newId),
     ];
+
+    /// <summary>A device's Disks widget, if it tells how its disks are.</summary>
+    public static IReadOnlyList<WidgetSettings> DiskWidgets(string deviceId, SensorNames names, Func<string> newId) =>
+        names.HasDisks ? [Sized(new WidgetSettings(newId(), WidgetKind.Disks, deviceId))] : [];
 
     /// <summary>A device's widgets for its network cards.</summary>
     public static IReadOnlyList<WidgetSettings> NetworkWidgets(string deviceId, SensorNames names, Func<string> newId) =>

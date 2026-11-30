@@ -53,7 +53,7 @@ internal static class Qnap
         """;
 
     /// <summary>A /proc and /sys of the NAS under a folder.</summary>
-    public static TempFolder Root(string? stat = null, bool thermal = true)
+    public static TempFolder Root(string? stat = null, bool thermal = true, bool blocks = true)
     {
         var root = Sample.Folder();
         void Write(string path, string text)
@@ -85,7 +85,46 @@ internal static class Qnap
             Directory.CreateDirectory(Path.Combine(root.Path, "sys/class/thermal/thermal_zone3")); // no temp file
             Write("sys/class/thermal/thermal_zone4/temp", "51000\n"); // no type file
         }
+        if (blocks) Blocks(Write);
         return root;
+    }
+
+    /// <summary>
+    /// /sys/class/block as the NAS has it, trimmed: each volume's device-mapper stack down to its md array (Volume 1 on
+    /// md1, two disks; Volume 2 on md2, one), and md13, an array of its own system, built for 128 disks.
+    /// </summary>
+    private static void Blocks(Action<string, string> write)
+    {
+        void Dm(string dm, string name, params string[] slaves)
+        {
+            write($"sys/class/block/{dm}/dm/name", name + "\n");
+            foreach (var slave in slaves) write($"sys/class/block/{dm}/slaves/{slave}", "");
+        }
+        void Md(string md, string level, int disks, int degraded, params string[] slaves)
+        {
+            write($"sys/class/block/{md}/md/level", level + "\n");
+            write($"sys/class/block/{md}/md/raid_disks", $"{disks}\n");
+            write($"sys/class/block/{md}/md/degraded", $"{degraded}\n");
+            write($"sys/class/block/{md}/md/sync_action", "idle\n");
+            write($"sys/class/block/{md}/md/sync_completed", "none\n");
+            foreach (var slave in slaves) write($"sys/class/block/{md}/slaves/{slave}", "");
+        }
+        Dm("dm-16", "ce_cachedev1", "dm-0");
+        Dm("dm-0", "cachedev1", "dm-7");
+        Dm("dm-7", "vg1-lv1", "dm-5");
+        Dm("dm-5", "vg1-tp1-tpool", "dm-1", "dm-2", "dm-4");
+        Dm("dm-1", "vg1-tp1_tmeta", "md1");
+        Dm("dm-2", "vg1-tp1_tierdata_0");
+        Dm("dm-4", "vg1-tp1_tierdata_2", "md1");
+        Dm("dm-17", "ce_cachedev2", "dm-13");
+        Dm("dm-13", "vg2-tp2-tpool", "dm-9", "dm-12");
+        Dm("dm-9", "vg2-tp2_tmeta", "md2");
+        Dm("dm-12", "vg2-tp2_tierdata_2", "md2");
+        Md("md1", "raid1", 2, 0, "sdb3", "sdc3");
+        Md("md2", "raid1", 1, 0, "sda3");
+        Md("md13", "raid1", 128, 125, "sda4", "sdb4", "sdc4");
+        write("sys/class/block/dm-3/size", "0\n"); // a dm-N without a name
+        write("sys/class/block/sda2/size", "0\n"); // a partition: no slaves, no array
     }
 }
 
@@ -100,6 +139,8 @@ public sealed class LinuxVitalsTests
         runner.Answers["getsysinfo hdnum"] = new(0, "2");
         runner.Answers["getsysinfo hdtmp 1"] = new(0, "35 C/95 F");
         runner.Answers["getsysinfo hdtmp 2"] = new(0, "0 C/32 F");
+        runner.Answers["getsysinfo hdsmart 1"] = new(0, "GOOD\n");
+        runner.Answers["getsysinfo hdsmart 2"] = new(0, "--");
         runner.Answers["getsysinfo sysfannum"] = new(0, "1");
         runner.Answers["getsysinfo sysfan 1"] = new(0, "1460 RPM");
         var sizes = new Dictionary<string, (long, long)>
@@ -122,7 +163,72 @@ public sealed class LinuxVitalsTests
         Assert.Equal(43.1, reading.Temperatures[0].Celsius);
         Assert.Equal(("Fan", 1460), (Assert.Single(reading.Fans).Name, reading.Fans[0].Rpm));
         Assert.Equal(new NetworkTraffic("eth0", 0, 0), Assert.Single(reading.Networks)); // the same counters twice
+        Assert.Equal(new DiskHealth("Disk 1", "GOOD", true), Assert.Single(reading.Disks)); // disk 2: an empty bay
+        // The arrays of its volumes, not md13, its system's.
+        Assert.Equal([new RaidArray("md1", "Volume 1", "raid1", 2, 0, "idle", null), new RaidArray("md2", "Volume 2", "raid1", 1, 0, "idle", null)],
+            reading.Arrays);
     }
+
+    [Fact]
+    public async Task An_array_rebuilding_onto_a_new_disk_says_how_far_it_has_got()
+    {
+        using var root = Qnap.Root(thermal: false);
+        var md = Path.Combine(root.Path, "sys/class/block/md1/md");
+        File.WriteAllText(Path.Combine(md, "degraded"), "1\n");
+        File.WriteAllText(Path.Combine(md, "sync_action"), "recover\n");
+        File.WriteAllText(Path.Combine(md, "sync_completed"), "512 / 2048\n");
+        File.Delete(Path.Combine(root.Path, "sys/class/block/md2/md/level")); // an array it can't make out: left out
+        Assert.Equal(new RaidArray("md1", "Volume 1", "raid1", 2, 1, "recover", 25), Assert.Single(await ArraysAsync(root)));
+        File.Delete(Path.Combine(md, "sync_completed")); // how far isn't told
+        Assert.Null(Assert.Single(await ArraysAsync(root)).Progress);
+        File.WriteAllText(Path.Combine(md, "sync_action"), ""); // nor what it is doing: idle
+        Assert.Equal("idle", Assert.Single(await ArraysAsync(root)).Action);
+
+        // What isn't told: no degraded or sync_action file (none missing, idle); raid_disks that isn't a number (left out).
+        File.Delete(Path.Combine(md, "degraded"));
+        File.Delete(Path.Combine(md, "sync_action"));
+        Assert.Equal(new RaidArray("md1", "Volume 1", "raid1", 2, 0, "idle", null), Assert.Single(await ArraysAsync(root)));
+        File.WriteAllText(Path.Combine(md, "raid_disks"), "two\n");
+        Assert.Empty(await ArraysAsync(root));
+    }
+
+    [Fact]
+    public async Task Elsewhere_a_volume_is_followed_from_its_dev_name()
+    {
+        using var root = Qnap.Root(thermal: false);
+        File.WriteAllText(Path.Combine(root.Path, "proc/mounts"), """
+            /dev/md2 / ext4 rw 0 0
+            /dev/sda2 /data ext4 rw 0 0
+            /dev/sdz1 /z ext4 rw 0 0
+            /dev/disk/by-label/x /x ext4 rw 0 0
+            """);
+        var arrays = await ArraysAsync(root);
+        Assert.Equal(("md2", "/"), (Assert.Single(arrays).Name, arrays[0].Volume)); // a partition has none; nor what /sys doesn't have
+
+        // No /sys/class/block at all.
+        Directory.Delete(Path.Combine(root.Path, "sys/class/block"), recursive: true);
+        Assert.Empty(await ArraysAsync(root));
+        File.WriteAllText(Path.Combine(root.Path, "proc/mounts"), Qnap.Mounts);
+        Assert.Empty(await ArraysAsync(root));
+
+        // A QNAP volume on no device: its name isn't under /dev.
+        File.WriteAllText(Path.Combine(root.Path, "proc/mounts"), "none /share/CACHEDEV3_DATA ext4 rw 0 0\n");
+        Assert.Empty(await ArraysAsync(root));
+    }
+
+    /// <summary>The arrays a reading has, each volume taken to be readable.</summary>
+    private static async Task<IReadOnlyList<RaidArray>> ArraysAsync(TempFolder root) =>
+        (await new LinuxVitals(root.Path, _ => (100, 50), time: new FakeTimeProvider(), firstInterval: TimeSpan.Zero)
+            .ReadAsync(TestContext.Current.CancellationToken)).Arrays;
+
+    [Theory]
+    [InlineData("512 / 2048", 25.0)]
+    [InlineData("1/3", 33.3)]
+    [InlineData("none", null)]
+    [InlineData("1 / 0", null)]
+    [InlineData("x / 5", null)]
+    [InlineData("5 / x", null)]
+    public void Sync_progress_parses(string completed, double? percent) => Assert.Equal(percent, LinuxVitals.Progress(completed));
 
     [Fact]
     public async Task Network_traffic_is_what_the_counters_moved_per_second()
@@ -206,7 +312,7 @@ public sealed class LinuxVitalsTests
             tmpfs /run tmpfs rw 0 0
             short line
             """;
-        Assert.Equal([("/", "/"), ("/mnt/My Disk", "/mnt/My Disk")], LinuxVitals.ParseMounts(mounts));
+        Assert.Equal([("/", "/", "/dev/sda2"), ("/mnt/My Disk", "/mnt/My Disk", "/dev/sdb1")], LinuxVitals.ParseMounts(mounts));
     }
 
     [Fact]
@@ -228,9 +334,10 @@ public sealed class QnapSysInfoTests
     public async Task Without_root_or_the_tool_there_is_nothing_extra()
     {
         var failing = new FakeRunner { Default = new(1, "permission denied") };
-        var (temperatures, fans) = await new QnapSysInfo(failing).ReadAsync(TestContext.Current.CancellationToken);
+        var (temperatures, fans, disks) = await new QnapSysInfo(failing).ReadAsync(TestContext.Current.CancellationToken);
         Assert.Empty(temperatures);
         Assert.Empty(fans);
+        Assert.Empty(disks);
 
         var missing = new FakeRunner { Failure = new InvalidOperationException("no such file") };
         Assert.Empty((await new QnapSysInfo(missing).ReadAsync(TestContext.Current.CancellationToken)).Temperatures);
@@ -243,7 +350,7 @@ public sealed class QnapSysInfoTests
         runner.Answers["getsysinfo sysfannum"] = new(0, "2");
         runner.Answers["getsysinfo sysfan 1"] = new(0, "900 RPM");
         runner.Answers["getsysinfo sysfan 2"] = new(0, "0 RPM");
-        var (_, fans) = await new QnapSysInfo(runner, "/sbin/getsysinfo").ReadAsync(TestContext.Current.CancellationToken);
+        var (_, fans, _) = await new QnapSysInfo(runner, "/sbin/getsysinfo").ReadAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Fan 1", Assert.Single(fans).Name);
     }
 
@@ -259,6 +366,13 @@ public sealed class QnapSysInfoTests
         Assert.Equal(4, QnapSysInfo.Count(" 4\n"));
         Assert.Equal(32, QnapSysInfo.Count("999"));
         Assert.Equal(0, QnapSysInfo.Count("no"));
+        Assert.Equal("GOOD", QnapSysInfo.Smart("GOOD\n"));
+        Assert.Equal("Abnormal", QnapSysInfo.Smart(" Abnormal "));
+        Assert.Null(QnapSysInfo.Smart("--"));
+        Assert.Null(QnapSysInfo.Smart(""));
+        Assert.True(QnapSysInfo.IsGood("GOOD"));
+        Assert.True(QnapSysInfo.IsGood("Normal"));
+        Assert.False(QnapSysInfo.IsGood("Warning"));
     }
 
     [Fact]

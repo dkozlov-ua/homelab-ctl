@@ -56,6 +56,8 @@ public sealed class AgentProtocolTests : IDisposable
             Temperatures = [new Temperature("CPU", 43.1)],
             Fans = [new FanSpeed("Fan", 1460)],
             Networks = [new NetworkTraffic("eth0", 1_250_000, 62_500)],
+            Disks = [new DiskHealth("Disk 1", "GOOD", true)],
+            Arrays = [new RaidArray("md1", "Volume 1", "raid1", 2, 1, "recover", 42.5)],
         };
         var vitals = await client.StatusAsync(ct);
         Assert.Equal(TimeSpan.FromHours(30), vitals.Uptime);
@@ -64,6 +66,8 @@ public sealed class AgentProtocolTests : IDisposable
         Assert.Equal(43.1, Assert.Single(vitals.Temperatures).Celsius);
         Assert.Equal(1460, Assert.Single(vitals.Fans).Rpm);
         Assert.Equal(new NetworkTraffic("eth0", 1_250_000, 62_500), Assert.Single(vitals.Networks));
+        Assert.Equal(new DiskHealth("Disk 1", "GOOD", true), Assert.Single(vitals.Disks));
+        Assert.Equal(new RaidArray("md1", "Volume 1", "raid1", 2, 1, "recover", 42.5), Assert.Single(vitals.Arrays));
 
         Assert.Contains(Logged(), l => l.StartsWith("PHONE (127.0.0.1) connected", StringComparison.Ordinal));
     }

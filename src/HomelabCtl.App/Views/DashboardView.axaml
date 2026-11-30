@@ -26,7 +26,9 @@
         </DataTemplate>
 
         <!-- A device's value: CPU, memory, a volume (with their bars), a temperature, a fan, a network card's
-             download and upload (as large as each other, their units small so that both fit a narrow widget). -->
+             download and upload (as large as each other, their units small so that both fit a narrow widget), its
+             disks' health (a word: on one line, so that a narrow widget cuts it short rather than push its detail
+             out of the card). -->
         <DataTemplate DataType="vm:MeterWidget">
             <StackPanel>
                 <Grid ColumnDefinitions="*,Auto">
@@ -34,7 +36,7 @@
                     <Ellipse Grid.Column="1" Classes="dot end" views:Toned.Tone="{Binding Device.StateTone}" ToolTip.Tip="{Binding Device.StateText}" />
                 </Grid>
                 <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
-                <TextBlock Classes="value" Classes.rate="{Binding Meter.IsRate}" views:Toned.Tone="{Binding Meter.Tone}">
+                <TextBlock Classes="value one" Classes.rate="{Binding Meter.IsRate}" views:Toned.Tone="{Binding Meter.Tone}">
                     <Run Text="{Binding Meter.Value}" /><Run Text=" " /><Run Classes="unit" Text="{Binding Meter.Unit}" />
                 </TextBlock>
                 <TextBlock Classes="value rate second" views:Toned.Tone="{Binding Meter.Tone}"
@@ -101,6 +103,19 @@
                 <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
                 <TextBlock Classes="value" Text="{Binding Ups.LoadText}" />
                 <TextBlock Classes="detail" Text="{Binding Ups.LoadDetail}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- A UPS's input: the grid's voltage, and what it draws from it. -->
+        <DataTemplate DataType="vm:UpsGridWidget">
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="title one" Text="{Binding ShownTitle}" IsVisible="{Binding ShowsTitle}" />
+                    <Ellipse Grid.Column="1" Classes="dot end" views:Toned.Tone="{Binding Ups.StateTone}" ToolTip.Tip="{Binding Ups.StateText}" />
+                </Grid>
+                <TextBlock Classes="detail one" Text="{Binding ShownSubtitle}" IsVisible="{Binding ShowsSubtitle}" />
+                <TextBlock Classes="value" Text="{Binding Ups.GridText}" views:Toned.Tone="{Binding Ups.GridTone}" />
+                <TextBlock Classes="detail" Text="{Binding Ups.GridDetail}" />
             </StackPanel>
         </DataTemplate>
 

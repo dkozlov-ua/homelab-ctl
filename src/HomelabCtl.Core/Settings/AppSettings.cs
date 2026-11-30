@@ -30,24 +30,28 @@ public sealed record DeviceSettings(
 }
 
 /// <summary>
-/// The names of what a device reports: its volumes, temperatures, fans and network cards (e.g. "Volume 1", "CPU",
-/// "Fan", "eth0").
+/// The names of what a device reports: its volumes, temperatures, fans, network cards, and the disks and RAID arrays
+/// whose health it tells (e.g. "Volume 1", "CPU", "Fan", "eth0", "Disk 1", "md1").
 /// </summary>
 /// <param name="Networks">Null in the settings of before 0.2; empty from an agent of before 0.2.</param>
+/// <param name="Disks">Null in the settings of before 0.4; empty from an agent of before 0.4, or a device that tells none.</param>
 public sealed record SensorNames(IReadOnlyList<string> Volumes, IReadOnlyList<string> Temperatures, IReadOnlyList<string> Fans,
-    IReadOnlyList<string>? Networks = null)
+    IReadOnlyList<string>? Networks = null, IReadOnlyList<string>? Disks = null)
 {
     public static SensorNames Of(Vitals vitals) =>
         new([.. vitals.Volumes.Select(v => v.Name)], [.. vitals.Temperatures.Select(t => t.Name)], [.. vitals.Fans.Select(f => f.Name)],
-            [.. vitals.Networks.Select(n => n.Name)]);
+            [.. vitals.Networks.Select(n => n.Name)], [.. vitals.Disks.Select(d => d.Name), .. vitals.Arrays.Select(a => a.Name)]);
 
     /// <summary>The device has said what network cards it has: its agent is 0.2 or later (every device has one).</summary>
     public bool HasNetworks => Networks is { Count: > 0 };
 
+    /// <summary>The device tells how its disks are (a NAS with an agent of 0.4 or later).</summary>
+    public bool HasDisks => Disks is { Count: > 0 };
+
     /// <summary>The same names, in the same order.</summary>
     public bool Matches(SensorNames? other) =>
         other is not null && Volumes.SequenceEqual(other.Volumes) && Temperatures.SequenceEqual(other.Temperatures) && Fans.SequenceEqual(other.Fans)
-        && (Networks ?? []).SequenceEqual(other.Networks ?? []);
+        && (Networks ?? []).SequenceEqual(other.Networks ?? []) && (Disks ?? []).SequenceEqual(other.Disks ?? []);
 }
 
 /// <summary>The app's settings, saved in settings.json (<see cref="SettingsStore"/>).</summary>

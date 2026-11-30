@@ -35,6 +35,8 @@ public sealed class ScreenshotTests
             Temperatures = [new Temperature("CPU", 45), new Temperature("GPU", 40.6), new Temperature("Disk 1", 35)],
             Fans = [new FanSpeed("Fan", 1460)],
             Networks = [new NetworkTraffic("eth0", 39_000_000, 512_500)],
+            Disks = [new DiskHealth("Disk 1", "GOOD", true), new DiskHealth("Disk 2", "GOOD", true), new DiskHealth("Disk 3", "GOOD", true)],
+            Arrays = [new RaidArray("md1", "Volume 1", "raid1", 2, 0, "idle", null), new RaidArray("md2", "Volume 2", "raid1", 1, 0, "idle", null)],
         };
         await scene.RegisterAsync(nas);
 
@@ -55,6 +57,7 @@ public sealed class ScreenshotTests
         await UntilAsync(() => scene.Ups.Find(SharingHub.KeyOf(Scene.DeskUps))?.Status is not null);
         var ups = scene.Homelab.AddGroup("UPS");
         foreach (var widget in Dashboard.UpsWidgets(SharingHub.KeyOf(Scene.DeskUps), "Desk", () => "")) scene.Homelab.AddWidget(widget, ups.Id);
+        scene.Homelab.AddWidget(new WidgetSettings("", WidgetKind.UpsGrid, SharingHub.KeyOf(Scene.DeskUps), "Desk"), ups.Id);
         scene.Agent("new", "MEDIA-PC", DeviceKind.Pc);
         Dispatcher.UIThread.RunJobs();
         return scene;
